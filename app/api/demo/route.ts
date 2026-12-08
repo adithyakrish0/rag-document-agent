@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 
 import { apiError, jsonOk } from '@/lib/api';
+import { sweepStaleUploads } from '@/lib/cleanup';
 import { DEMO_DOCUMENTS, demoStatus, seedDemoDocuments } from '@/lib/demo';
 import { hasGemini, hasSupabase, missingConfig } from '@/lib/env';
 import { clientKey, rateLimit, rateLimitHeaders } from '@/lib/rate-limit';
@@ -20,6 +21,9 @@ export async function GET(): Promise<NextResponse> {
     });
   }
   try {
+    // The demo status check is the app's first request, so it also runs the
+    // expired-upload sweep.
+    await sweepStaleUploads();
     const status = await demoStatus();
     return jsonOk({ configured: true, total: DEMO_DOCUMENTS.length, ...status });
   } catch (error) {

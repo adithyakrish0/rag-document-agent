@@ -4,12 +4,15 @@ import path from 'node:path';
 import { NextResponse } from 'next/server';
 
 import { apiError, jsonOk } from '@/lib/api';
+import { protectedDemoError } from '@/lib/documents';
 import { env } from '@/lib/env';
 import { AppError } from '@/lib/errors';
 import { ingestPdf } from '@/lib/ingest/ingest';
 import { clientKey, rateLimit, rateLimitHeaders } from '@/lib/rate-limit';
+import { getSessionId } from '@/lib/session.server';
 import { getAdminClient } from '@/lib/supabase/admin';
 import { invalidateSuggestions } from '@/lib/suggestions';
+import { visitorWorkspace } from '@/lib/workspaces';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -57,21 +60,26 @@ export async function POST(request: Request, { params }: RouteContext): Promise<
   }
 
   try {
+    const workspaceId = visitorWorkspace(getSessionId());
     const supabase = getAdminClient();
+    // Look across the whole demo workspace so a demo document can be answered
+    // with a clear "protected" error instead of a confusing 404.
     const { data: row, error } = await supabase
       .from('documents')
       .select('*')
       .eq('id', params.id)
-      .eq('workspace_id', env.workspaceId)
+      .in('workspace_id', [workspaceId, env.workspaceId])
       .maybeSingle();
     if (error) throw new AppError(`Could not load the document: ${error.message}`, 500);
     if (!row) throw new AppError('Document not found.', 404, 'not_found');
+    if (row.is_demo || row.workspace_id !== workspaceId) throw protectedDemoError();
 
     const buffer = await loadSource(row);
     const result = await ingestPdf({
       buffer,
       fileName: row.name,
       sizeBytes: buffer.byteLength,
+      workspaceId,
       isDemo: row.is_demo,
       publicPath: row.public_path,
       existingDocumentId: row.id,

@@ -1,10 +1,12 @@
 import { embedTexts, toVectorLiteral } from '@/lib/gemini';
-import { env } from '@/lib/env';
 import { AppError } from '@/lib/errors';
 import { getAdminClient } from '@/lib/supabase/admin';
+import type { HybridSearchRow } from '@/lib/supabase/types';
 import type { SourceChunk } from '@/lib/types';
 
 export type RetrieveOptions = {
+  /** Workspaces this request may search: the demo corpus plus the visitor's own. */
+  workspaces: string[];
   documentIds?: string[];
   /** Chunks requested per query from Postgres before dedupe/rerank. */
   perQuery?: number;
@@ -20,31 +22,8 @@ function cleanFilter(documentIds: string[] | undefined): string[] | null {
   return valid.length > 0 ? valid : null;
 }
 
-export async function searchChunks(params: {
-  embedding: number[];
-  queryText: string;
-  documentIds?: string[];
-  limit?: number;
-}): Promise<SourceChunk[]> {
-  const supabase = getAdminClient();
-  const { data, error } = await supabase.rpc('hybrid_search', {
-    query_embedding: toVectorLiteral(params.embedding),
-    query_text: params.queryText.slice(0, 1000),
-    filter_document_ids: cleanFilter(params.documentIds),
-    match_count: params.limit ?? DEFAULT_PER_QUERY,
-    workspace: env.workspaceId,
-  });
-
-  if (error) {
-    console.error('[retrieve] hybrid_search failed:', error.message);
-    throw new AppError(
-      'Retrieval failed. Make sure db/migrations/0001_init.sql has been applied to your Supabase project (it creates the hybrid_search function).',
-      500,
-      'retrieval_failed',
-    );
-  }
-
-  return (data ?? []).map((row) => ({
+function mapRow(row: HybridSearchRow): SourceChunk {
+  return {
     chunkId: row.chunk_id,
     documentId: row.document_id,
     documentName: row.document_name,
@@ -55,7 +34,58 @@ export async function searchChunks(params: {
     vectorScore: row.vector_score,
     keywordScore: row.keyword_score,
     score: row.score,
-  }));
+  };
+}
+
+/**
+ * Hybrid search, run once per visible workspace and merged by chunk id. The
+ * RPC takes a single workspace, so searching the demo corpus and the visitor's
+ * uploads together means two calls; both are cheap and run in parallel.
+ */
+export async function searchChunks(params: {
+  embedding: number[];
+  queryText: string;
+  workspaces: string[];
+  documentIds?: string[];
+  limit?: number;
+}): Promise<SourceChunk[]> {
+  const supabase = getAdminClient();
+  const queryText = params.queryText.slice(0, 1000);
+  const filterIds = cleanFilter(params.documentIds);
+  const limit = params.limit ?? DEFAULT_PER_QUERY;
+
+  const results = await Promise.all(
+    params.workspaces.map(async (workspace) => {
+      const { data, error } = await supabase.rpc('hybrid_search', {
+        query_embedding: toVectorLiteral(params.embedding),
+        query_text: queryText,
+        filter_document_ids: filterIds,
+        match_count: limit,
+        workspace,
+      });
+
+      if (error) {
+        console.error('[retrieve] hybrid_search failed:', error.message);
+        throw new AppError(
+          'Retrieval failed. Make sure db/migrations/0001_init.sql has been applied to your Supabase project (it creates the hybrid_search function).',
+          500,
+          'retrieval_failed',
+        );
+      }
+      return data ?? [];
+    }),
+  );
+
+  const merged = new Map<number, SourceChunk>();
+  for (const rows of results) {
+    for (const row of rows) {
+      const chunk = mapRow(row);
+      const existing = merged.get(chunk.chunkId);
+      if (!existing || chunk.score > existing.score) merged.set(chunk.chunkId, chunk);
+    }
+  }
+
+  return [...merged.values()].sort((a, b) => b.score - a.score).slice(0, limit);
 }
 
 /**
@@ -64,7 +94,7 @@ export async function searchChunks(params: {
  */
 export async function retrieveForQueries(
   queries: string[],
-  options: RetrieveOptions = {},
+  options: RetrieveOptions,
 ): Promise<SourceChunk[]> {
   if (queries.length === 0) return [];
   const embeddings = await embedTexts(queries, 'RETRIEVAL_QUERY');
@@ -77,6 +107,7 @@ export async function retrieveForQueries(
       return searchChunks({
         embedding,
         queryText: hints ? `${query} ${hints}` : query,
+        workspaces: options.workspaces,
         documentIds: options.documentIds,
         limit: options.perQuery ?? DEFAULT_PER_QUERY,
       });

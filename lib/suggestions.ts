@@ -3,12 +3,12 @@ import { z } from 'zod';
 import { generateJson } from '@/lib/gemini';
 import { buildSuggestionsPrompt } from '@/lib/agent/prompts';
 import { getAdminClient } from '@/lib/supabase/admin';
-import { env } from '@/lib/env';
 import { DEMO_QUESTIONS } from '@/lib/demo';
 import type { Suggestion } from '@/lib/types';
 
 const CACHE_TTL_MS = 10 * 60 * 1000;
-let cache: { at: number; suggestions: Suggestion[] } | null = null;
+/** One Gemini call per distinct set of visible workspaces. */
+const cache = new Map<string, { at: number; suggestions: Suggestion[] }>();
 
 const suggestionsSchema = z.object({
   questions: z
@@ -45,9 +45,13 @@ function fallback(): Suggestion[] {
   return DEMO_QUESTIONS.map((entry) => ({ question: entry.question, reason: entry.reason }));
 }
 
-export async function getSuggestions(): Promise<{ suggestions: Suggestion[]; generated: boolean }> {
-  if (cache && Date.now() - cache.at < CACHE_TTL_MS) {
-    return { suggestions: cache.suggestions, generated: true };
+export async function getSuggestions(
+  workspaceIds: string[],
+): Promise<{ suggestions: Suggestion[]; generated: boolean }> {
+  const key = [...workspaceIds].sort().join('|');
+  const cached = cache.get(key);
+  if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
+    return { suggestions: cached.suggestions, generated: true };
   }
 
   try {
@@ -55,7 +59,7 @@ export async function getSuggestions(): Promise<{ suggestions: Suggestion[]; gen
     const { data: documents } = await supabase
       .from('documents')
       .select('name')
-      .eq('workspace_id', env.workspaceId)
+      .in('workspace_id', workspaceIds)
       .in('status', ['ready', 'needs_review'])
       .limit(8);
 
@@ -65,7 +69,7 @@ export async function getSuggestions(): Promise<{ suggestions: Suggestion[]; gen
     const { data: chunks } = await supabase
       .from('chunks')
       .select('content')
-      .eq('workspace_id', env.workspaceId)
+      .in('workspace_id', workspaceIds)
       .limit(12);
 
     const excerpts = (chunks ?? []).map((row) => row.content.slice(0, 600));
@@ -87,7 +91,7 @@ export async function getSuggestions(): Promise<{ suggestions: Suggestion[]; gen
     }));
 
     if (suggestions.length < 2) return { suggestions: fallback(), generated: false };
-    cache = { at: Date.now(), suggestions };
+    cache.set(key, { at: Date.now(), suggestions });
     return { suggestions, generated: true };
   } catch (error) {
     console.warn('[suggestions] falling back to the curated list:', error);
@@ -96,7 +100,7 @@ export async function getSuggestions(): Promise<{ suggestions: Suggestion[]; gen
 }
 
 export function invalidateSuggestions(): void {
-  cache = null;
+  cache.clear();
 }
 
 export { fallback as fallbackSuggestions };

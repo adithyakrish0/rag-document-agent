@@ -5,6 +5,7 @@ import { ingestPdf } from '@/lib/ingest/ingest';
 import { listDocuments } from '@/lib/documents';
 import { getAdminClient } from '@/lib/supabase/admin';
 import { hasGemini, hasSupabase } from '@/lib/env';
+import { DEMO_WORKSPACE } from '@/lib/workspaces';
 
 /**
  * The zero-setup demo corpus. Files are committed to public/demo, so a recruiter
@@ -60,7 +61,7 @@ async function readDemoFile(file: string): Promise<Uint8Array> {
 }
 
 export async function demoStatus(): Promise<DemoStatus> {
-  const documents = await listDocuments();
+  const documents = await listDocuments([DEMO_WORKSPACE]);
   const demoDocs = documents.filter((document) => document.isDemo);
   return {
     seeded: demoDocs.length >= DEMO_DOCUMENTS.length,
@@ -90,6 +91,7 @@ export async function seedDemoDocuments(): Promise<{ seeded: number; errors: str
         buffer,
         fileName: entry.name,
         sizeBytes: buffer.byteLength,
+        workspaceId: DEMO_WORKSPACE,
         isDemo: true,
         publicPath: `/demo/${entry.file}`,
       });
@@ -116,6 +118,7 @@ export async function demoDocumentExists(documentId: string): Promise<boolean> {
     .from('documents')
     .select('id')
     .eq('id', documentId)
+    .eq('workspace_id', DEMO_WORKSPACE)
     .eq('is_demo', true)
     .maybeSingle();
   return Boolean(data);

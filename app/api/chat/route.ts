@@ -15,7 +15,9 @@ import { env, hasGemini, hasSupabase, missingConfig } from '@/lib/env';
 import { AppError } from '@/lib/errors';
 import { extractMemoriesFromMessage } from '@/lib/memory';
 import { clientKey, rateLimit, rateLimitHeaders } from '@/lib/rate-limit';
+import { getSessionId } from '@/lib/session.server';
 import type { ChatStreamEvent } from '@/lib/types';
+import { visibleWorkspaces, visitorWorkspace } from '@/lib/workspaces';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -79,6 +81,11 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
+  // Conversations, memory and uploads belong to this browser session; retrieval
+  // additionally sees the shared demo corpus.
+  const workspaceId = visitorWorkspace(getSessionId());
+  const workspaceIds = visibleWorkspaces(getSessionId());
+
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -93,24 +100,28 @@ export async function POST(request: Request): Promise<Response> {
       };
 
       try {
-        const existing = body.conversationId ? await getConversation(body.conversationId) : null;
-        const conversation = existing ?? (await createConversation(body.message.slice(0, 60)));
+        const existing = body.conversationId
+          ? await getConversation(body.conversationId, workspaceId)
+          : null;
+        const conversation =
+          existing ?? (await createConversation(workspaceId, body.message.slice(0, 60)));
         if (!existing && body.conversationId) {
           throw new AppError('That conversation no longer exists. Start a new chat.', 404, 'not_found');
         }
 
-        const history = await historyForPrompt(conversation.id, 8);
+        const history = await historyForPrompt(conversation.id, workspaceId, 8);
         const summary = conversation.summary;
 
         const userMessage = await appendMessage({
           conversationId: conversation.id,
+          workspaceId,
           role: 'user',
           content: body.message,
         });
 
         if (/^new conversation$/i.test(conversation.title)) {
           const title = body.message.replace(/\s+/g, ' ').slice(0, 70);
-          await renameConversation(conversation.id, title);
+          await renameConversation(conversation.id, workspaceId, title);
         }
 
         send({ type: 'start', conversationId: conversation.id, userMessageId: userMessage.id });
@@ -120,6 +131,8 @@ export async function POST(request: Request): Promise<Response> {
           question: body.message,
           history,
           summary,
+          workspaceId,
+          workspaceIds,
           documentIds: body.documentIds,
         })) {
           if (event.type === 'trace') {
@@ -130,6 +143,7 @@ export async function POST(request: Request): Promise<Response> {
             const payload = event.payload;
             const message = await appendMessage({
               conversationId: conversation.id,
+              workspaceId,
               role: 'assistant',
               content: payload.answer,
               citations: payload.citations,
@@ -145,7 +159,7 @@ export async function POST(request: Request): Promise<Response> {
               await sleep(14);
             }
 
-            const updated = await getConversation(conversation.id);
+            const updated = await getConversation(conversation.id, workspaceId);
             send({ type: 'final', message, conversation: updated });
             answered = true;
 
@@ -153,8 +167,8 @@ export async function POST(request: Request): Promise<Response> {
             void (async () => {
               try {
                 if (payload.isRefusal) return;
-                await extractMemoriesFromMessage(body.message);
-                await maybeSummarize(conversation.id);
+                await extractMemoriesFromMessage(body.message, workspaceId);
+                await maybeSummarize(conversation.id, workspaceId);
               } catch (error) {
                 console.warn('[chat] post-processing failed:', error);
               }

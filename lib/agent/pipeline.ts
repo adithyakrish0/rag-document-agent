@@ -24,6 +24,10 @@ export type AgentInput = {
   question: string;
   history: ChatTurn[];
   summary: string | null;
+  /** Workspace that owns this conversation's memory. */
+  workspaceId: string;
+  /** Workspaces that may be searched: the demo corpus plus the visitor's own. */
+  workspaceIds: string[];
   documentIds?: string[];
 };
 
@@ -93,7 +97,7 @@ export async function* runAgent(input: AgentInput): AsyncGenerator<AgentEvent, v
   // 1. Long-term memory (only facts that overlap the question).
   let memoriesUsed: string[] = [];
   try {
-    const memories = await listMemories();
+    const memories = await listMemories(input.workspaceId);
     const selected = selectRelevantMemories(question, memories);
     memoriesUsed = memoryBlock(selected);
     yield emit(
@@ -141,7 +145,7 @@ export async function* runAgent(input: AgentInput): AsyncGenerator<AgentEvent, v
   const planStart = Date.now();
   let names: string[] = [];
   try {
-    names = await documentNames();
+    names = await documentNames(input.workspaceIds);
   } catch {
     names = [];
   }
@@ -171,6 +175,7 @@ export async function* runAgent(input: AgentInput): AsyncGenerator<AgentEvent, v
   let retrieved: SourceChunk[] = [];
   try {
     retrieved = await retrieveForQueries(subQuestions, {
+      workspaces: input.workspaceIds,
       documentIds: input.documentIds,
       perQuery: 12,
     });

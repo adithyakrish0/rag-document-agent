@@ -1,7 +1,6 @@
 import { z } from 'zod';
 
 import { generateJson } from '@/lib/gemini';
-import { env } from '@/lib/env';
 import { AppError } from '@/lib/errors';
 import { buildMemoryPrompt } from '@/lib/agent/prompts';
 import { getAdminClient } from '@/lib/supabase/admin';
@@ -35,24 +34,27 @@ function mapMemory(row: MemoryRow): MemoryItem {
   };
 }
 
-export async function listMemories(): Promise<MemoryItem[]> {
+export async function listMemories(workspaceId: string): Promise<MemoryItem[]> {
   const supabase = getAdminClient();
   const { data, error } = await supabase
     .from('memories')
     .select('*')
-    .eq('workspace_id', env.workspaceId)
+    .eq('workspace_id', workspaceId)
     .order('updated_at', { ascending: false })
     .limit(80);
   if (error) throw new AppError(`Could not load memory: ${error.message}`, 500);
   return (data ?? []).map(mapMemory);
 }
 
-export async function createMemory(input: { content: string; category?: MemoryCategory }): Promise<MemoryItem> {
+export async function createMemory(
+  workspaceId: string,
+  input: { content: string; category?: MemoryCategory },
+): Promise<MemoryItem> {
   const parsed = createMemorySchema.parse(input);
   const supabase = getAdminClient();
   const { data, error } = await supabase
     .from('memories')
-    .insert({ workspace_id: env.workspaceId, content: parsed.content, category: parsed.category })
+    .insert({ workspace_id: workspaceId, content: parsed.content, category: parsed.category })
     .select('*')
     .single();
   if (error || !data) throw new AppError(`Could not save that memory: ${error?.message}`, 500);
@@ -61,6 +63,7 @@ export async function createMemory(input: { content: string; category?: MemoryCa
 
 export async function updateMemory(
   id: string,
+  workspaceId: string,
   input: { content?: string; category?: MemoryCategory },
 ): Promise<MemoryItem> {
   const parsed = updateMemorySchema.parse(input);
@@ -69,7 +72,7 @@ export async function updateMemory(
     .from('memories')
     .update({ ...parsed, updated_at: new Date().toISOString() })
     .eq('id', id)
-    .eq('workspace_id', env.workspaceId)
+    .eq('workspace_id', workspaceId)
     .select('*')
     .maybeSingle();
   if (error) throw new AppError(`Could not update that memory: ${error.message}`, 500);
@@ -77,13 +80,13 @@ export async function updateMemory(
   return mapMemory(data);
 }
 
-export async function deleteMemory(id: string): Promise<void> {
+export async function deleteMemory(id: string, workspaceId: string): Promise<void> {
   const supabase = getAdminClient();
   const { error } = await supabase
     .from('memories')
     .delete()
     .eq('id', id)
-    .eq('workspace_id', env.workspaceId);
+    .eq('workspace_id', workspaceId);
   if (error) throw new AppError(`Could not delete that memory: ${error.message}`, 500);
 }
 
@@ -174,10 +177,13 @@ const MAX_MEMORIES = 80;
  * Extracts durable first-person facts from a user message. Gated by a cheap
  * regex so ordinary questions never cost a model call.
  */
-export async function extractMemoriesFromMessage(message: string): Promise<MemoryItem[]> {
+export async function extractMemoriesFromMessage(
+  message: string,
+  workspaceId: string,
+): Promise<MemoryItem[]> {
   if (!FIRST_PERSON_FACT.test(message) || message.length < 12) return [];
 
-  const existing = await listMemories();
+  const existing = await listMemories(workspaceId);
   if (existing.length >= MAX_MEMORIES) return [];
 
   const known = existing.map((memory) => memory.content.toLowerCase());
@@ -199,7 +205,7 @@ export async function extractMemoriesFromMessage(message: string): Promise<Memor
       if (content.length < 3) continue;
       if (known.some((item) => item === content.toLowerCase())) continue;
       known.push(content.toLowerCase());
-      saved.push(await createMemory({ content, category: fact.category }));
+      saved.push(await createMemory(workspaceId, { content, category: fact.category }));
     }
     return saved;
   } catch (error) {

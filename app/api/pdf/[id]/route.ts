@@ -3,7 +3,9 @@ import { NextResponse } from 'next/server';
 import { apiError, jsonOk } from '@/lib/api';
 import { env } from '@/lib/env';
 import { AppError } from '@/lib/errors';
+import { getSessionId } from '@/lib/session.server';
 import { getAdminClient } from '@/lib/supabase/admin';
+import { visibleWorkspaces } from '@/lib/workspaces';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -18,7 +20,7 @@ export async function GET(_request: Request, { params }: RouteContext): Promise<
       .from('documents')
       .select('id, name, public_path, storage_path')
       .eq('id', params.id)
-      .eq('workspace_id', env.workspaceId)
+      .in('workspace_id', visibleWorkspaces(getSessionId()))
       .maybeSingle();
     if (error) throw new AppError(`Could not load the document: ${error.message}`, 500);
     if (!row) throw new AppError('Document not found.', 404, 'not_found');

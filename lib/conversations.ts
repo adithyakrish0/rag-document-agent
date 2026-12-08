@@ -1,6 +1,5 @@
 import { z } from 'zod';
 
-import { env } from '@/lib/env';
 import { AppError } from '@/lib/errors';
 import { generateText } from '@/lib/gemini';
 import { buildSummaryPrompt } from '@/lib/agent/prompts';
@@ -82,48 +81,52 @@ export const createConversationSchema = z.object({
   title: z.string().trim().min(1).max(120).optional(),
 });
 
-export async function listConversations(): Promise<Conversation[]> {
+export async function listConversations(workspaceId: string): Promise<Conversation[]> {
   const supabase = getAdminClient();
   const { data, error } = await supabase
     .from('conversations')
     .select('*')
-    .eq('workspace_id', env.workspaceId)
+    .eq('workspace_id', workspaceId)
     .order('updated_at', { ascending: false })
     .limit(60);
   if (error) throw new AppError(`Could not load conversations: ${error.message}`, 500);
   return (data ?? []).map((row) => mapConversation(row));
 }
 
-export async function getConversation(id: string): Promise<Conversation | null> {
+export async function getConversation(id: string, workspaceId: string): Promise<Conversation | null> {
   const supabase = getAdminClient();
   const { data, error } = await supabase
     .from('conversations')
     .select('*')
     .eq('id', id)
-    .eq('workspace_id', env.workspaceId)
+    .eq('workspace_id', workspaceId)
     .maybeSingle();
   if (error) throw new AppError(`Could not load the conversation: ${error.message}`, 500);
   return data ? mapConversation(data) : null;
 }
 
-export async function createConversation(title?: string): Promise<Conversation> {
+export async function createConversation(workspaceId: string, title?: string): Promise<Conversation> {
   const supabase = getAdminClient();
   const { data, error } = await supabase
     .from('conversations')
-    .insert({ workspace_id: env.workspaceId, title: title?.trim() || 'New conversation' })
+    .insert({ workspace_id: workspaceId, title: title?.trim() || 'New conversation' })
     .select('*')
     .single();
   if (error || !data) throw new AppError(`Could not create a conversation: ${error?.message}`, 500);
   return mapConversation(data);
 }
 
-export async function renameConversation(id: string, title: string): Promise<Conversation> {
+export async function renameConversation(
+  id: string,
+  workspaceId: string,
+  title: string,
+): Promise<Conversation> {
   const supabase = getAdminClient();
   const { data, error } = await supabase
     .from('conversations')
     .update({ title: title.trim().slice(0, 120) })
     .eq('id', id)
-    .eq('workspace_id', env.workspaceId)
+    .eq('workspace_id', workspaceId)
     .select('*')
     .maybeSingle();
   if (error) throw new AppError(`Could not rename the conversation: ${error.message}`, 500);
@@ -131,23 +134,23 @@ export async function renameConversation(id: string, title: string): Promise<Con
   return mapConversation(data);
 }
 
-export async function deleteConversation(id: string): Promise<void> {
+export async function deleteConversation(id: string, workspaceId: string): Promise<void> {
   const supabase = getAdminClient();
   const { error } = await supabase
     .from('conversations')
     .delete()
     .eq('id', id)
-    .eq('workspace_id', env.workspaceId);
+    .eq('workspace_id', workspaceId);
   if (error) throw new AppError(`Could not delete the conversation: ${error.message}`, 500);
 }
 
-export async function getMessages(conversationId: string): Promise<StoredMessage[]> {
+export async function getMessages(conversationId: string, workspaceId: string): Promise<StoredMessage[]> {
   const supabase = getAdminClient();
   const { data, error } = await supabase
     .from('messages')
     .select('*')
     .eq('conversation_id', conversationId)
-    .eq('workspace_id', env.workspaceId)
+    .eq('workspace_id', workspaceId)
     .order('created_at', { ascending: true })
     .limit(200);
   if (error) throw new AppError(`Could not load messages: ${error.message}`, 500);
@@ -156,6 +159,7 @@ export async function getMessages(conversationId: string): Promise<StoredMessage
 
 export type AppendMessageInput = {
   conversationId: string;
+  workspaceId: string;
   role: ChatRole;
   content: string;
   citations?: unknown;
@@ -172,7 +176,7 @@ export async function appendMessage(input: AppendMessageInput): Promise<StoredMe
     .from('messages')
     .insert({
       conversation_id: input.conversationId,
-      workspace_id: env.workspaceId,
+      workspace_id: input.workspaceId,
       role: input.role,
       content: input.content,
       citations: input.citations ?? [],
@@ -190,14 +194,18 @@ export async function appendMessage(input: AppendMessageInput): Promise<StoredMe
     .from('conversations')
     .update({ updated_at: new Date().toISOString() })
     .eq('id', input.conversationId)
-    .eq('workspace_id', env.workspaceId);
+    .eq('workspace_id', input.workspaceId);
 
   return mapMessage(data);
 }
 
 /** Recent turns for the prompt, oldest first. */
-export async function historyForPrompt(conversationId: string, limit = 8): Promise<ChatTurn[]> {
-  const messages = await getMessages(conversationId);
+export async function historyForPrompt(
+  conversationId: string,
+  workspaceId: string,
+  limit = 8,
+): Promise<ChatTurn[]> {
+  const messages = await getMessages(conversationId, workspaceId);
   return messages.slice(-limit).map((message) => ({
     role: message.role,
     content: message.role === 'assistant' ? message.content.slice(0, 1200) : message.content,
@@ -210,17 +218,17 @@ const KEEP_RECENT = 6;
  * Rolls older turns into a compact summary once the conversation gets long, so
  * the prompt stays small without losing decisions or entities.
  */
-export async function maybeSummarize(conversationId: string): Promise<string | null> {
+export async function maybeSummarize(conversationId: string, workspaceId: string): Promise<string | null> {
   const supabase = getAdminClient();
   const { data: row, error } = await supabase
     .from('conversations')
     .select('*')
     .eq('id', conversationId)
-    .eq('workspace_id', env.workspaceId)
+    .eq('workspace_id', workspaceId)
     .maybeSingle();
   if (error || !row) return null;
 
-  const messages = await getMessages(conversationId);
+  const messages = await getMessages(conversationId, workspaceId);
   if (messages.length <= KEEP_RECENT + 6) return row.summary;
 
   const upto = messages.length - KEEP_RECENT;
@@ -244,7 +252,7 @@ export async function maybeSummarize(conversationId: string): Promise<string | n
       .from('conversations')
       .update({ summary: text, summary_upto: upto })
       .eq('id', conversationId)
-      .eq('workspace_id', env.workspaceId);
+      .eq('workspace_id', workspaceId);
     return text;
   } catch (error) {
     console.warn('[conversations] summary failed, keeping raw history:', error);

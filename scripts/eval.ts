@@ -201,6 +201,7 @@ async function main(): Promise<void> {
 
   const { runAgentToCompletion } = await import('@/lib/agent/pipeline');
   const { parseCitations, namesMatch } = await import('@/lib/agent/citation');
+  const { DEMO_WORKSPACE } = await import('@/lib/workspaces');
 
   const limitArg = process.argv.indexOf('--limit');
   const limit = limitArg !== -1 ? Number.parseInt(process.argv[limitArg + 1] ?? '', 10) : CASES.length;
@@ -224,6 +225,8 @@ async function main(): Promise<void> {
         question: testCase.question,
         history: [],
         summary: null,
+        workspaceId: DEMO_WORKSPACE,
+        workspaceIds: [DEMO_WORKSPACE],
       });
       const answer = payload.answer.toLowerCase();
       let pass = false;

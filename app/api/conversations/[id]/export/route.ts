@@ -3,6 +3,8 @@ import { NextResponse } from 'next/server';
 import { apiError } from '@/lib/api';
 import { getConversation, getMessages, toMarkdown } from '@/lib/conversations';
 import { AppError } from '@/lib/errors';
+import { getSessionId } from '@/lib/session.server';
+import { visitorWorkspace } from '@/lib/workspaces';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -19,9 +21,10 @@ function slug(value: string): string {
 
 export async function GET(_request: Request, { params }: RouteContext): Promise<Response> {
   try {
-    const conversation = await getConversation(params.id);
+    const workspaceId = visitorWorkspace(getSessionId());
+    const conversation = await getConversation(params.id, workspaceId);
     if (!conversation) throw new AppError('Conversation not found.', 404, 'not_found');
-    const messages = await getMessages(params.id);
+    const messages = await getMessages(params.id, workspaceId);
     const markdown = toMarkdown(conversation, messages);
 
     return new NextResponse(markdown, {

@@ -3,6 +3,7 @@ import { AppError } from '@/lib/errors';
 import { getAdminClient } from '@/lib/supabase/admin';
 import type { DocumentOverviewRow } from '@/lib/supabase/types';
 import type { DocumentRecord, DocumentStatus } from '@/lib/types';
+import { DEMO_WORKSPACE } from '@/lib/workspaces';
 
 const STATUSES: DocumentStatus[] = ['processing', 'ready', 'needs_review', 'failed'];
 
@@ -27,41 +28,55 @@ export function mapDocument(row: DocumentOverviewRow): DocumentRecord {
   };
 }
 
-export async function listDocuments(): Promise<DocumentRecord[]> {
+/** The demo corpus ships with the app and is shared by every visitor. */
+export function protectedDemoError(): AppError {
+  return new AppError(
+    'The demo documents are protected: they cannot be deleted or re-indexed.',
+    403,
+    'protected_demo',
+  );
+}
+
+/** Visible documents: the demo corpus plus the visitor's own uploads. */
+export async function listDocuments(workspaceIds: string[]): Promise<DocumentRecord[]> {
   const supabase = getAdminClient();
   const { data, error } = await supabase
     .from('document_overview')
     .select('*')
-    .eq('workspace_id', env.workspaceId)
+    .in('workspace_id', workspaceIds)
     .order('created_at', { ascending: false })
     .limit(200);
   if (error) throw new AppError(`Could not load documents: ${error.message}`, 500);
   return (data ?? []).map(mapDocument);
 }
 
-export async function getDocument(id: string): Promise<DocumentRecord | null> {
+export async function getDocument(id: string, workspaceIds: string[]): Promise<DocumentRecord | null> {
   const supabase = getAdminClient();
   const { data, error } = await supabase
     .from('document_overview')
     .select('*')
     .eq('id', id)
-    .eq('workspace_id', env.workspaceId)
+    .in('workspace_id', workspaceIds)
     .maybeSingle();
   if (error) throw new AppError(`Could not load the document: ${error.message}`, 500);
   return data ? mapDocument(data) : null;
 }
 
-/** Removes the row (chunks cascade) and the stored PDF if there is one. */
-export async function deleteDocument(id: string): Promise<void> {
+/**
+ * Removes the row (chunks cascade) and the stored PDF. Only the caller's own
+ * uploads can be deleted; demo documents are read-only for everyone.
+ */
+export async function deleteDocument(id: string, workspaceId: string): Promise<void> {
   const supabase = getAdminClient();
   const { data, error } = await supabase
     .from('documents')
-    .select('id, name, storage_path')
+    .select('id, name, is_demo, workspace_id, storage_path')
     .eq('id', id)
-    .eq('workspace_id', env.workspaceId)
+    .in('workspace_id', [workspaceId, DEMO_WORKSPACE])
     .maybeSingle();
   if (error) throw new AppError(`Could not load the document: ${error.message}`, 500);
   if (!data) throw new AppError('Document not found.', 404, 'not_found');
+  if (data.is_demo || data.workspace_id !== workspaceId) throw protectedDemoError();
 
   if (data.storage_path) {
     const { error: storageError } = await supabase.storage
@@ -76,16 +91,16 @@ export async function deleteDocument(id: string): Promise<void> {
     .from('documents')
     .delete()
     .eq('id', id)
-    .eq('workspace_id', env.workspaceId);
+    .eq('workspace_id', workspaceId);
   if (deleteError) throw new AppError(`Could not delete the document: ${deleteError.message}`, 500);
 }
 
-export async function documentNames(): Promise<string[]> {
+export async function documentNames(workspaceIds: string[]): Promise<string[]> {
   const supabase = getAdminClient();
   const { data, error } = await supabase
     .from('documents')
     .select('name')
-    .eq('workspace_id', env.workspaceId)
+    .in('workspace_id', workspaceIds)
     .neq('status', 'failed')
     .order('created_at', { ascending: true })
     .limit(100);
@@ -93,25 +108,36 @@ export async function documentNames(): Promise<string[]> {
   return (data ?? []).map((row) => row.name);
 }
 
-export async function readyDocumentIds(): Promise<string[]> {
+export async function readyDocumentIds(workspaceIds: string[]): Promise<string[]> {
   const supabase = getAdminClient();
   const { data, error } = await supabase
     .from('documents')
     .select('id')
-    .eq('workspace_id', env.workspaceId)
+    .in('workspace_id', workspaceIds)
     .in('status', ['ready', 'needs_review'])
     .limit(100);
   if (error) throw new AppError(`Could not list documents: ${error.message}`, 500);
   return (data ?? []).map((row) => row.id);
 }
 
-export async function readyDocumentCount(): Promise<number> {
+export async function readyDocumentCount(workspaceIds: string[]): Promise<number> {
   const supabase = getAdminClient();
   const { count, error } = await supabase
     .from('documents')
     .select('id', { count: 'exact', head: true })
-    .eq('workspace_id', env.workspaceId)
+    .in('workspace_id', workspaceIds)
     .in('status', ['ready', 'needs_review']);
+  if (error) throw new AppError(`Could not count documents: ${error.message}`, 500);
+  return count ?? 0;
+}
+
+/** Uploads only; used for the per-session document cap. */
+export async function countWorkspaceDocuments(workspaceId: string): Promise<number> {
+  const supabase = getAdminClient();
+  const { count, error } = await supabase
+    .from('documents')
+    .select('id', { count: 'exact', head: true })
+    .eq('workspace_id', workspaceId);
   if (error) throw new AppError(`Could not count documents: ${error.message}`, 500);
   return count ?? 0;
 }

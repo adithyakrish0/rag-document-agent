@@ -12,6 +12,8 @@ export type IngestInput = {
   buffer: Uint8Array;
   fileName: string;
   sizeBytes: number;
+  /** Workspace that owns the document: the demo corpus or one visitor session. */
+  workspaceId: string;
   isDemo?: boolean;
   publicPath?: string | null;
   /** Re-index an existing document row instead of creating a new one. */
@@ -45,9 +47,14 @@ export function documentStatusFor(emptyPages: number[], readablePages: number): 
 }
 
 /** Uploads the source PDF so citations can render the exact page later. */
-async function uploadSource(documentId: string, fileName: string, buffer: Uint8Array): Promise<string | null> {
+async function uploadSource(
+  workspaceId: string,
+  documentId: string,
+  fileName: string,
+  buffer: Uint8Array,
+): Promise<string | null> {
   const supabase = getAdminClient();
-  const path = `${env.workspaceId}/${documentId}-${safeName(fileName)}`;
+  const path = `${workspaceId}/${documentId}-${safeName(fileName)}`;
   const { error } = await supabase.storage
     .from(env.documentsBucket)
     .upload(path, buffer, { contentType: 'application/pdf', upsert: true });
@@ -67,7 +74,7 @@ export async function ingestPdf(input: IngestInput): Promise<IngestResult> {
     const { data: duplicate, error: duplicateError } = await supabase
       .from('documents')
       .select('*')
-      .eq('workspace_id', env.workspaceId)
+      .eq('workspace_id', input.workspaceId)
       .eq('content_hash', hash)
       .maybeSingle();
     if (duplicateError) throw new AppError(`Database error: ${duplicateError.message}`, 500);
@@ -113,7 +120,7 @@ export async function ingestPdf(input: IngestInput): Promise<IngestResult> {
     const { data, error } = await supabase
       .from('documents')
       .insert({
-        workspace_id: env.workspaceId,
+        workspace_id: input.workspaceId,
         name,
         size_bytes: input.sizeBytes,
         status: 'processing',
@@ -155,7 +162,7 @@ export async function ingestPdf(input: IngestInput): Promise<IngestResult> {
     for (let start = 0; start < chunks.length; start += CHUNK_INSERT_BATCH) {
       const batch = chunks.slice(start, start + CHUNK_INSERT_BATCH).map((chunk, offset) => ({
         document_id: document.id,
-        workspace_id: env.workspaceId,
+        workspace_id: input.workspaceId,
         page: chunk.page,
         chunk_index: chunk.index,
         section: chunk.section,
@@ -171,7 +178,7 @@ export async function ingestPdf(input: IngestInput): Promise<IngestResult> {
     const storagePath =
       input.publicPath && input.isDemo
         ? null
-        : await uploadSource(document.id, name, input.buffer);
+        : await uploadSource(input.workspaceId, document.id, name, input.buffer);
 
     const status = documentStatusFor(extraction.emptyPages, extraction.readablePages);
     const { data: updated, error: updateError } = await supabase

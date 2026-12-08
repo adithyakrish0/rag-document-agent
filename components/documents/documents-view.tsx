@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   FileText,
   Loader2,
+  Lock,
   RefreshCw,
   Trash2,
   Upload,
@@ -270,8 +271,7 @@ export function DocumentsView({
             </span>
             <p className="text-sm font-medium">Drop PDFs here, or click to choose files</p>
             <p className="mt-1 text-[12px] text-muted-foreground">
-              Up to {MAX_MB} MB per file · text is extracted page by page · scanned pages are flagged, never skipped
-              silently
+              Up to {MAX_MB} MB per file · private to this browser · deleted after 24 hours
             </p>
             <input
               ref={inputRef}
@@ -383,24 +383,38 @@ export function DocumentsView({
                           ) : null}
                         </div>
                         <div className="flex shrink-0 items-center gap-0.5">
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label="Re-index document"
-                            onClick={() => void handleReindex(document)}
-                            disabled={reindexing === document.id}
-                          >
-                            <RefreshCw className={cn('size-3.5', reindexing === document.id && 'animate-spin')} />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label="Delete document"
-                            onClick={() => setDeleting(document)}
-                            className="text-muted-foreground hover:text-destructive"
-                          >
-                            <Trash2 className="size-3.5" />
-                          </Button>
+                          {document.isDemo ? (
+                            <span
+                              className="flex items-center gap-1 px-1.5 py-1 text-[11px] text-muted-foreground"
+                              title="Demo documents are protected: they cannot be deleted or re-indexed."
+                            >
+                              <Lock className="size-3" />
+                              <span className="hidden sm:inline">Protected</span>
+                            </span>
+                          ) : (
+                            <>
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label="Re-index document"
+                                onClick={() => void handleReindex(document)}
+                                disabled={reindexing === document.id}
+                              >
+                                <RefreshCw
+                                  className={cn('size-3.5', reindexing === document.id && 'animate-spin')}
+                                />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label="Delete document"
+                                onClick={() => setDeleting(document)}
+                                className="text-muted-foreground hover:text-destructive"
+                              >
+                                <Trash2 className="size-3.5" />
+                              </Button>
+                            </>
+                          )}
                         </div>
                       </div>
                     </CardContent>

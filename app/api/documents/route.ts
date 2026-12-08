@@ -1,13 +1,15 @@
 import { NextResponse } from 'next/server';
 
 import { apiError, jsonOk } from '@/lib/api';
-import { listDocuments } from '@/lib/documents';
+import { sweepStaleUploads } from '@/lib/cleanup';
+import { countWorkspaceDocuments, listDocuments } from '@/lib/documents';
 import { env, uploadMaxBytes, hasGemini, hasSupabase, missingConfig } from '@/lib/env';
 import { AppError } from '@/lib/errors';
 import { ingestPdf } from '@/lib/ingest/ingest';
 import { clientKey, rateLimit, rateLimitHeaders } from '@/lib/rate-limit';
+import { getSessionId } from '@/lib/session.server';
 import { invalidateSuggestions } from '@/lib/suggestions';
-import { getAdminClient } from '@/lib/supabase/admin';
+import { visibleWorkspaces, visitorWorkspace } from '@/lib/workspaces';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -17,7 +19,9 @@ const MAX_FILES = 5;
 
 export async function GET(): Promise<NextResponse> {
   try {
-    const documents = await listDocuments();
+    // Opportunistic housekeeping: visitor uploads only live for 24 hours.
+    await sweepStaleUploads();
+    const documents = await listDocuments(visibleWorkspaces(getSessionId()));
     return jsonOk({ documents });
   } catch (error) {
     return apiError(error);
@@ -63,14 +67,10 @@ export async function POST(request: Request): Promise<NextResponse> {
       );
     }
 
-    const supabase = getAdminClient();
-    const { count } = await supabase
-      .from('documents')
-      .select('id', { count: 'exact', head: true })
-      .eq('workspace_id', env.workspaceId);
-    if ((count ?? 0) >= env.maxDocuments) {
+    const workspaceId = visitorWorkspace(getSessionId());
+    if ((await countWorkspaceDocuments(workspaceId)) >= env.maxDocuments) {
       throw new AppError(
-        `This demo workspace is full (${env.maxDocuments} documents). Delete one on the Documents page to make room.`,
+        `This browser has reached its upload limit (${env.maxDocuments} documents). Delete one on the Documents page to make room.`,
         429,
         'workspace_full',
       );
@@ -110,7 +110,12 @@ export async function POST(request: Request): Promise<NextResponse> {
 
       try {
         const buffer = new Uint8Array(await file.arrayBuffer());
-        const result = await ingestPdf({ buffer, fileName: file.name, sizeBytes: file.size });
+        const result = await ingestPdf({
+          buffer,
+          fileName: file.name,
+          sizeBytes: file.size,
+          workspaceId,
+        });
         results.push({
           name: file.name,
           ok: true,
