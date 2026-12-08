@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "app/api/chat/route.ts": { "maxDuration": 60 },
+    "app/api/documents/route.ts": { "maxDuration": 60 },
+    "app/api/documents/[id]/reindex/route.ts": { "maxDuration": 60 },
+    "app/api/demo/route.ts": { "maxDuration": 60 }
+  }
+}

@@ -1,0 +1,155 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 240 10% 9%;
+    --card: 0 0% 100%;
+    --card-foreground: 240 10% 9%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 240 10% 9%;
+    --primary: 258 84% 56%;
+    --primary-foreground: 0 0% 100%;
+    --primary-muted: 258 90% 96%;
+    --secondary: 240 5% 96%;
+    --secondary-foreground: 240 6% 14%;
+    --muted: 240 5% 96%;
+    --muted-foreground: 240 4% 45%;
+    --accent: 258 90% 96%;
+    --accent-foreground: 258 55% 34%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 152 58% 36%;
+    --warning: 32 92% 42%;
+    --border: 240 6% 90%;
+    --input: 240 6% 88%;
+    --ring: 258 84% 56%;
+    --radius: 0.75rem;
+    --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue',
+      Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  }
+
+  .dark {
+    --background: 240 10% 6%;
+    --foreground: 240 8% 96%;
+    --card: 240 9% 9%;
+    --card-foreground: 240 8% 96%;
+    --popover: 240 9% 9%;
+    --popover-foreground: 240 8% 96%;
+    --primary: 258 90% 68%;
+    --primary-foreground: 250 40% 12%;
+    --primary-muted: 258 40% 17%;
+    --secondary: 240 6% 14%;
+    --secondary-foreground: 240 8% 94%;
+    --muted: 240 6% 14%;
+    --muted-foreground: 240 5% 64%;
+    --accent: 258 40% 18%;
+    --accent-foreground: 258 85% 88%;
+    --destructive: 0 62% 52%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 152 50% 48%;
+    --warning: 32 85% 56%;
+    --border: 240 6% 18%;
+    --input: 240 6% 22%;
+    --ring: 258 90% 68%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: var(--font-sans);
+    font-feature-settings: 'cv11', 'ss01';
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: hsl(var(--primary) / 0.18);
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--border)) transparent;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background: hsl(var(--border));
+    border-radius: 999px;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .shimmer {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .shimmer::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(
+      90deg,
+      transparent,
+      hsl(var(--foreground) / 0.05),
+      transparent
+    );
+    animation: shimmer 1.6s infinite;
+  }
+}
+
+/* Rendered answers: paragraphs, lists and the inline citation chips. */
+.answer-prose {
+  @apply text-[0.9375rem] leading-7;
+}
+
+.answer-prose p + p {
+  @apply mt-3;
+}
+
+.answer-prose ul {
+  @apply my-3 ml-5 list-disc space-y-1.5;
+}
+
+.answer-prose ol {
+  @apply my-3 ml-5 list-decimal space-y-1.5;
+}
+
+.answer-prose strong {
+  @apply font-semibold text-foreground;
+}
+
+/* react-pdf text layer sits above the page canvas */
+.react-pdf__Page__textContent {
+  border-radius: var(--radius);
+}
+
+/* Text from the cited passage, highlighted inside the rendered PDF page. */
+.react-pdf__Page__textContent mark.pdf-highlight {
+  background: hsl(var(--primary) / 0.16);
+  color: transparent;
+  border-radius: 1px;
+}
