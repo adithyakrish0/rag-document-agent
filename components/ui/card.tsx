@@ -6,7 +6,7 @@ export const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDi
   ({ className, ...props }, ref) => (
     <div
       ref={ref}
-      className={cn('rounded-xl border border-border bg-card text-card-foreground shadow-sm', className)}
+      className={cn('rounded-md border border-border bg-card text-card-foreground', className)}
       {...props}
     />
   ),
@@ -18,7 +18,7 @@ export function CardHeader({ className, ...props }: React.HTMLAttributes<HTMLDiv
 }
 
 export function CardTitle({ className, ...props }: React.HTMLAttributes<HTMLHeadingElement>) {
-  return <h3 className={cn('text-base font-semibold tracking-tight', className)} {...props} />;
+  return <h3 className={cn('font-serif text-base font-medium', className)} {...props} />;
 }
 
 export function CardDescription({ className, ...props }: React.HTMLAttributes<HTMLParagraphElement>) {
@@ -37,16 +37,16 @@ export function Badge({
   tone?: 'neutral' | 'primary' | 'success' | 'warning' | 'danger';
 }) {
   const tones: Record<string, string> = {
-    neutral: 'bg-secondary text-secondary-foreground',
-    primary: 'bg-primary-muted text-accent-foreground',
-    success: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
-    warning: 'bg-amber-500/10 text-amber-700 dark:text-amber-300',
-    danger: 'bg-destructive/10 text-destructive',
+    neutral: 'border-border text-muted-foreground',
+    primary: 'border-primary/30 bg-primary-muted text-accent-foreground',
+    success: 'border-success/25 text-success',
+    warning: 'border-warning/30 text-warning',
+    danger: 'border-destructive/30 text-destructive',
   };
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium',
+        'inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-medium leading-4',
         tones[tone],
         className,
       )}
@@ -75,5 +75,5 @@ export function Separator({
 }
 
 export function Skeleton({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('shimmer rounded-md bg-secondary/80', className)} {...props} />;
+  return <div className={cn('shimmer rounded bg-secondary/80', className)} {...props} />;
 }

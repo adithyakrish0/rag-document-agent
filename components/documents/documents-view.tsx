@@ -2,7 +2,7 @@
 
 import {
   AlertTriangle,
-  CheckCircle2,
+  Check,
   FileText,
   Loader2,
   Lock,
@@ -16,7 +16,7 @@ import { toast } from 'sonner';
 
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
-import { Badge, Card, CardContent, Skeleton } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm';
 import type { DocumentRecord } from '@/lib/types';
 import { cn, formatBytes, formatRelativeTime, pluralize } from '@/lib/utils';
@@ -65,7 +65,7 @@ function uploadFile(file: File, onProgress: (percent: number) => void): Promise<
         reject(new Error(payload.error ?? result?.error ?? `Upload failed (${xhr.status}).`));
       }
     };
-    xhr.onerror = () => reject(new Error('Network error during upload.'));
+    xhr.onerror = () => reject(new Error('The network dropped during upload.'));
     xhr.ontimeout = () => reject(new Error('The upload timed out. Try a smaller file.'));
     const form = new FormData();
     form.append('file', file);
@@ -73,14 +73,11 @@ function uploadFile(file: File, onProgress: (percent: number) => void): Promise<
   });
 }
 
-const STATUS_META: Record<
-  DocumentRecord['status'],
-  { label: string; tone: 'neutral' | 'primary' | 'success' | 'warning' | 'danger' }
-> = {
-  processing: { label: 'Processing', tone: 'primary' },
-  ready: { label: 'Ready', tone: 'success' },
-  needs_review: { label: 'Needs review', tone: 'warning' },
-  failed: { label: 'Failed', tone: 'danger' },
+const STATUS_META: Record<DocumentRecord['status'], { label: string; className: string }> = {
+  processing: { label: 'Reading', className: 'text-primary' },
+  ready: { label: 'Ready', className: 'text-success' },
+  needs_review: { label: 'Partly read', className: 'text-warning' },
+  failed: { label: 'Failed', className: 'text-destructive' },
 };
 
 export function DocumentsView({
@@ -119,7 +116,7 @@ export function DocumentsView({
   const uploadFiles = async (files: File[]): Promise<void> => {
     const pdfs = files.filter((file) => file.type === 'application/pdf' || /\.pdf$/i.test(file.name));
     if (pdfs.length === 0) {
-      toast.error('Only PDF files are supported.');
+      toast.error('Only PDF files can be added.');
       return;
     }
     for (const file of pdfs) {
@@ -151,8 +148,8 @@ export function DocumentsView({
                   progress: 100,
                   status: 'done',
                   message: result.duplicate
-                    ? 'Already indexed — reused the existing copy.'
-                    : `${result.pages ?? 0} pages · ${result.chunks ?? 0} chunks`,
+                    ? 'The same file was already here, so it was reused.'
+                    : `${result.pages ?? 0} pages, ${result.chunks ?? 0} passages`,
                 }
               : task,
           ),
@@ -165,7 +162,7 @@ export function DocumentsView({
               ? {
                   ...task,
                   status: 'error',
-                  message: error instanceof Error ? error.message : 'Upload failed.',
+                  message: error instanceof Error ? error.message : 'The upload failed.',
                 }
               : task,
           ),
@@ -192,7 +189,7 @@ export function DocumentsView({
         throw new Error(data.error ?? 'Could not delete the document.');
       }
       setDocuments((previous) => previous.filter((document) => document.id !== deleting.id));
-      toast.success('Document deleted');
+      toast.success('Document removed');
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Could not delete the document.');
     } finally {
@@ -206,11 +203,11 @@ export function DocumentsView({
     try {
       const response = await fetch(`/api/documents/${document.id}/reindex`, { method: 'POST' });
       const data = (await response.json().catch(() => ({}))) as { error?: string };
-      if (!response.ok) throw new Error(data.error ?? 'Re-indexing failed.');
-      toast.success('Document re-indexed');
+      if (!response.ok) throw new Error(data.error ?? 'The document was not read again.');
+      toast.success('The document was read again');
       await load();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Re-indexing failed.');
+      toast.error(error instanceof Error ? error.message : 'The document was not read again.');
     } finally {
       setReindexing(null);
     }
@@ -220,7 +217,7 @@ export function DocumentsView({
     <div className="flex h-[calc(100dvh-3.5rem)] flex-col lg:h-dvh">
       <PageHeader
         title="Documents"
-        description={`${documents.length} ${pluralize(documents.length, 'PDF')} · page-level citations`}
+        description={`${documents.length} ${pluralize(documents.length, 'file')} · answers point to the page`}
       >
         <Button
           size="sm"
@@ -228,23 +225,21 @@ export function DocumentsView({
           disabled={setupRequired}
           className="gap-1.5"
         >
-          <Upload className="size-3.5" /> Upload PDFs
+          <Upload className="size-3.5" /> Add a PDF
         </Button>
       </PageHeader>
 
       <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-4xl space-y-5 px-4 py-6 sm:px-6">
+        <div className="mx-auto w-full max-w-[52rem] space-y-8 px-5 py-8 sm:px-8 sm:py-10">
           {setupRequired ? (
-            <Card className="border-amber-500/30 bg-amber-500/5">
-              <CardContent className="p-4 pt-4 text-[13px] leading-6">
-                <p className="font-medium">Uploads are disabled until setup is complete</p>
-                <p className="text-muted-foreground">
-                  Missing {missing.length > 0 ? missing.join(', ') : 'credentials'}. Add them to{' '}
-                  <code className="rounded bg-secondary px-1 font-mono text-[11px]">.env.local</code> and apply the
-                  migration in Supabase.
-                </p>
-              </CardContent>
-            </Card>
+            <div className="border-l-2 border-warning/60 pl-3.5 text-[13px] leading-6">
+              <p className="font-medium">Adding files needs the database and Gemini keys.</p>
+              <p className="text-muted-foreground">
+                Missing {missing.length > 0 ? missing.join(', ') : 'keys'}. Add them to{' '}
+                <code className="rounded bg-secondary px-1 font-mono text-[11.5px]">.env.local</code>{' '}
+                and apply the migration in Supabase.
+              </p>
+            </div>
           ) : null}
 
           <div
@@ -261,17 +256,17 @@ export function DocumentsView({
             onDragLeave={() => setDragging(false)}
             onDrop={onDrop}
             className={cn(
-              'cursor-pointer rounded-xl border-2 border-dashed border-border bg-card/60 p-8 text-center transition-colors hover:border-primary/40 hover:bg-primary-muted/20',
+              'cursor-pointer rounded border border-dashed border-input px-5 py-8 text-center transition-colors hover:border-foreground/30 hover:bg-secondary/40',
               dragging && 'border-primary bg-primary-muted/40',
               setupRequired && 'pointer-events-none opacity-60',
             )}
           >
-            <span className="mx-auto mb-3 grid size-10 place-items-center rounded-xl bg-primary-muted text-accent-foreground">
-              <Upload className="size-4" />
-            </span>
-            <p className="text-sm font-medium">Drop PDFs here, or click to choose files</p>
-            <p className="mt-1 text-[12px] text-muted-foreground">
-              Up to {MAX_MB} MB per file · private to this browser · deleted after 24 hours
+            <p className="text-[14px] text-foreground">
+              Drop a PDF here, or{' '}
+              <span className="underline decoration-border underline-offset-4">choose a file</span>
+            </p>
+            <p className="mt-1 text-[12.5px] leading-5 text-muted-foreground">
+              Up to {MAX_MB} MB each. Files stay in this browser and are deleted after 24 hours.
             </p>
             <input
               ref={inputRef}
@@ -288,19 +283,21 @@ export function DocumentsView({
           </div>
 
           {tasks.length > 0 ? (
-            <div className="space-y-2">
+            <ul className="space-y-2">
               {tasks.map((task) => (
-                <div key={task.id} className="rounded-lg border border-border bg-card p-3">
-                  <div className="flex items-center gap-2 text-[12px]">
+                <li key={task.id} className="border-b border-border/70 pb-2">
+                  <div className="flex items-center gap-2 text-[12.5px]">
                     {task.status === 'uploading' ? (
                       <Loader2 className="size-3.5 animate-spin text-primary" />
                     ) : task.status === 'done' ? (
-                      <CheckCircle2 className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+                      <Check className="size-3.5 text-success" />
                     ) : (
                       <AlertTriangle className="size-3.5 text-destructive" />
                     )}
-                    <span className="min-w-0 flex-1 truncate font-medium">{task.name}</span>
-                    <span className="text-[11px] text-muted-foreground">{task.message ?? `${task.progress}%`}</span>
+                    <span className="min-w-0 flex-1 truncate">{task.name}</span>
+                    <span className="text-[11.5px] text-muted-foreground">
+                      {task.message ?? `${task.progress}%`}
+                    </span>
                     {task.status !== 'uploading' ? (
                       <Button
                         variant="ghost"
@@ -313,116 +310,110 @@ export function DocumentsView({
                     ) : null}
                   </div>
                   {task.status === 'uploading' ? (
-                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-secondary">
+                    <div className="mt-2 h-px w-full bg-border">
                       <div
-                        className="h-full rounded-full bg-primary transition-all"
+                        className="h-px bg-primary transition-all"
                         style={{ width: `${task.progress}%` }}
                       />
                     </div>
                   ) : null}
-                </div>
+                </li>
               ))}
-            </div>
+            </ul>
           ) : null}
 
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <h2 className="text-[13px] font-semibold">Library</h2>
-              <Button variant="ghost" size="sm" onClick={() => void load()} className="gap-1.5">
-                <RefreshCw className="size-3.5" /> Refresh
+          <section>
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 className="text-[10.5px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
+                In this browser
+              </h2>
+              <Button variant="ghost" size="sm" onClick={() => void load()} className="gap-1.5 text-[12px]">
+                <RefreshCw className="size-3" /> Refresh
               </Button>
             </div>
 
             {loading ? (
-              <div className="space-y-2">
-                <Skeleton className="h-20 w-full" />
-                <Skeleton className="h-20 w-full" />
-                <Skeleton className="h-20 w-full" />
+              <div className="mt-3 space-y-4 border-t border-border/70 pt-4">
+                <Skeleton className="h-5 w-1/2" />
+                <Skeleton className="h-5 w-2/3" />
+                <Skeleton className="h-5 w-1/3" />
               </div>
             ) : documents.length === 0 ? (
-              <Card>
-                <CardContent className="flex flex-col items-center gap-2 p-8 text-center">
-                  <FileText className="size-6 text-muted-foreground" />
-                  <p className="text-sm font-medium">No documents yet</p>
-                  <p className="max-w-sm text-[12.5px] leading-5 text-muted-foreground">
-                    Upload a PDF, or load the demo corpus from the chat page to see citations in action.
-                  </p>
-                </CardContent>
-              </Card>
+              <div className="mt-2 border-t border-border/70 py-8 text-[13.5px] leading-6 text-muted-foreground">
+                No documents here yet. The three sample scheme documents load from the Ask page.
+              </div>
             ) : (
-              documents.map((document) => {
-                const meta = STATUS_META[document.status];
-                return (
-                  <Card key={document.id}>
-                    <CardContent className="p-4 pt-4">
-                      <div className="flex items-start gap-3">
-                        <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-secondary text-muted-foreground">
-                          <FileText className="size-4" />
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <p className="truncate text-[13.5px] font-medium">{document.name}</p>
-                            <Badge tone={meta.tone}>{meta.label}</Badge>
-                            {document.isDemo ? <Badge tone="primary">Demo</Badge> : null}
-                          </div>
-                          <p className="mt-0.5 text-[11.5px] text-muted-foreground">
-                            {document.pageCount} {pluralize(document.pageCount, 'page')} ·{' '}
-                            {document.chunkCount} {pluralize(document.chunkCount, 'chunk')} ·{' '}
-                            {formatBytes(document.sizeBytes)} · {formatRelativeTime(document.createdAt)}
+              <ul className="mt-2 border-t border-border/70">
+                {documents.map((document) => {
+                  const meta = STATUS_META[document.status];
+                  return (
+                    <li
+                      key={document.id}
+                      className="flex items-start gap-3 border-b border-border/70 py-3.5"
+                    >
+                      <FileText className="mt-1 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[14px] text-foreground">{document.name}</p>
+                        <p className="mt-0.5 text-[12px] tabular-nums text-muted-foreground">
+                          <span className={meta.className}>{meta.label}</span>
+                          {' · '}
+                          {document.isDemo ? 'Sample · ' : ''}
+                          {document.pageCount} {pluralize(document.pageCount, 'page')} ·{' '}
+                          {document.chunkCount} {pluralize(document.chunkCount, 'passage')} ·{' '}
+                          {formatBytes(document.sizeBytes)} · added {formatRelativeTime(document.createdAt)}
+                        </p>
+                        {document.emptyPages.length > 0 ? (
+                          <p className="mt-1 text-[11.5px] leading-5 text-warning">
+                            No text on page{document.emptyPages.length === 1 ? '' : 's'}{' '}
+                            {document.emptyPages.slice(0, 8).join(', ')}
+                            {document.emptyPages.length > 8 ? '…' : ''} — probably a scan, so it is not
+                            searched.
                           </p>
-                          {document.emptyPages.length > 0 ? (
-                            <p className="mt-1 flex items-start gap-1 text-[11px] leading-4 text-amber-700 dark:text-amber-300">
-                              <AlertTriangle className="mt-0.5 size-3 shrink-0" />
-                              No text on page{document.emptyPages.length === 1 ? '' : 's'}{' '}
-                              {document.emptyPages.slice(0, 8).join(', ')}
-                              {document.emptyPages.length > 8 ? '…' : ''} (likely scanned — excluded from search)
-                            </p>
-                          ) : null}
-                          {document.error ? (
-                            <p className="mt-1 text-[11px] leading-4 text-destructive">{document.error}</p>
-                          ) : null}
-                        </div>
-                        <div className="flex shrink-0 items-center gap-0.5">
-                          {document.isDemo ? (
-                            <span
-                              className="flex items-center gap-1 px-1.5 py-1 text-[11px] text-muted-foreground"
-                              title="Demo documents are protected: they cannot be deleted or re-indexed."
-                            >
-                              <Lock className="size-3" />
-                              <span className="hidden sm:inline">Protected</span>
-                            </span>
-                          ) : (
-                            <>
-                              <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                aria-label="Re-index document"
-                                onClick={() => void handleReindex(document)}
-                                disabled={reindexing === document.id}
-                              >
-                                <RefreshCw
-                                  className={cn('size-3.5', reindexing === document.id && 'animate-spin')}
-                                />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                aria-label="Delete document"
-                                onClick={() => setDeleting(document)}
-                                className="text-muted-foreground hover:text-destructive"
-                              >
-                                <Trash2 className="size-3.5" />
-                              </Button>
-                            </>
-                          )}
-                        </div>
+                        ) : null}
+                        {document.error ? (
+                          <p className="mt-1 text-[11.5px] leading-5 text-destructive">{document.error}</p>
+                        ) : null}
                       </div>
-                    </CardContent>
-                  </Card>
-                );
-              })
+                      <div className="flex shrink-0 items-center gap-0.5">
+                        {document.isDemo ? (
+                          <span
+                            className="flex items-center gap-1 pr-1 text-[11px] text-muted-foreground"
+                            title="Sample documents are locked. They cannot be deleted or read again."
+                          >
+                            <Lock className="size-3" />
+                            <span className="hidden sm:inline">Locked</span>
+                          </span>
+                        ) : (
+                          <>
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label="Read the document again"
+                              onClick={() => void handleReindex(document)}
+                              disabled={reindexing === document.id}
+                            >
+                              <RefreshCw
+                                className={cn('size-3.5', reindexing === document.id && 'animate-spin')}
+                              />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label="Delete the document"
+                              onClick={() => setDeleting(document)}
+                              className="hover:text-destructive"
+                            >
+                              <Trash2 className="size-3.5" />
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
             )}
-          </div>
+          </section>
         </div>
       </div>
 
@@ -430,7 +421,7 @@ export function DocumentsView({
         open={Boolean(deleting)}
         onOpenChange={(open) => !open && setDeleting(null)}
         title="Delete this document?"
-        description={`“${deleting?.name ?? ''}” and all of its indexed chunks will be removed. Conversations that cited it keep their text but the page viewer will no longer open.`}
+        description={`“${deleting?.name ?? ''}” and its indexed passages are removed. Old answers keep their text, but the page viewer will not open it again.`}
         loading={busy}
         onConfirm={handleDelete}
       />

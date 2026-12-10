@@ -54,11 +54,12 @@ const config: Config = {
       },
       borderRadius: {
         lg: 'var(--radius)',
-        md: 'calc(var(--radius) - 2px)',
-        sm: 'calc(var(--radius) - 4px)',
+        md: 'calc(var(--radius) - 1px)',
+        sm: 'calc(var(--radius) - 2px)',
       },
       fontFamily: {
-        sans: ['var(--font-sans)'],
+        sans: ['var(--font-sans)', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        serif: ['var(--font-serif)', 'Georgia', 'serif'],
         mono: ['var(--font-mono)'],
       },
       keyframes: {
@@ -74,7 +75,7 @@ const config: Config = {
           '100%': { transform: 'translateX(100%)' },
         },
         'fade-up': {
-          from: { opacity: '0', transform: 'translateY(6px)' },
+          from: { opacity: '0', transform: 'translateY(5px)' },
           to: { opacity: '1', transform: 'translateY(0)' },
         },
       },
@@ -82,7 +83,7 @@ const config: Config = {
         'accordion-down': 'accordion-down 0.2s ease-out',
         'accordion-up': 'accordion-up 0.2s ease-out',
         shimmer: 'shimmer 1.6s infinite',
-        'fade-up': 'fade-up 0.25s ease-out both',
+        'fade-up': 'fade-up 0.22s ease-out both',
       },
     },
   },

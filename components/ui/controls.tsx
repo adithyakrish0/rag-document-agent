@@ -32,7 +32,7 @@ export const TabsTrigger = React.forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      'inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-[13px] font-medium transition-colors focus-visible:outline-none data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm',
+      'inline-flex items-center gap-1.5 rounded px-3 py-1 text-[13px] font-medium transition-colors focus-visible:outline-none data-[state=active]:bg-background data-[state=active]:text-foreground',
       className,
     )}
     {...props}

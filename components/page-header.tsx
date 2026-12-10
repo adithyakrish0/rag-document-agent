@@ -10,10 +10,10 @@ export function PageHeader({
   children?: ReactNode;
 }) {
   return (
-    <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border px-4 sm:px-6">
+    <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border/70 px-5 py-3 sm:px-8 lg:py-4">
       <div className="min-w-0">
-        <h1 className="truncate text-sm font-semibold">{title}</h1>
-        <p className="truncate text-[11px] text-muted-foreground">{description}</p>
+        <h1 className="font-display text-[19px] leading-tight">{title}</h1>
+        <p className="truncate text-[12.5px] text-muted-foreground">{description}</p>
       </div>
       {children ? <div className="ml-auto flex items-center gap-1.5">{children}</div> : null}
     </header>

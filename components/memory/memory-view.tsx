@@ -1,12 +1,12 @@
 'use client';
 
-import { Brain, Check, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Check, Pencil, Plus, Trash2 } from 'lucide-react';
 import * as React from 'react';
 import { toast } from 'sonner';
 
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
-import { Badge, Card, CardContent, Skeleton } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm';
 import {
   Dialog,
@@ -30,19 +30,11 @@ const CATEGORIES = ['profile', 'preference', 'goal', 'constraint', 'other'] as c
 type Category = (typeof CATEGORIES)[number];
 
 const CATEGORY_LABEL: Record<Category, string> = {
-  profile: 'Profile',
+  profile: 'About me',
   preference: 'Preference',
   goal: 'Goal',
   constraint: 'Constraint',
   other: 'Other',
-};
-
-const CATEGORY_TONE: Record<Category, 'primary' | 'success' | 'warning' | 'neutral' | 'danger'> = {
-  profile: 'primary',
-  preference: 'success',
-  goal: 'warning',
-  constraint: 'danger',
-  other: 'neutral',
 };
 
 function CategoryPicker({
@@ -55,7 +47,7 @@ function CategoryPicker({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant="outline" size="sm" className="justify-between">
+        <Button type="button" variant="ghost" size="sm" className="gap-1 text-[12.5px] text-muted-foreground">
           {CATEGORY_LABEL[value]}
         </Button>
       </DropdownMenuTrigger>
@@ -121,12 +113,12 @@ export function MemoryView({
         body: JSON.stringify({ content, category: draftCategory }),
       });
       const data = (await response.json().catch(() => ({}))) as { memory?: MemoryItem; error?: string };
-      if (!response.ok || !data.memory) throw new Error(data.error ?? 'Could not save that memory.');
+      if (!response.ok || !data.memory) throw new Error(data.error ?? 'That was not saved.');
       setMemories((previous) => [data.memory as MemoryItem, ...previous]);
       setDraft('');
-      toast.success('Saved — I will use this when it is relevant');
+      toast.success('Saved. I will use it when it matters.');
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not save that memory.');
+      toast.error(error instanceof Error ? error.message : 'That was not saved.');
     } finally {
       setSaving(false);
     }
@@ -142,14 +134,14 @@ export function MemoryView({
         body: JSON.stringify({ content: editValue.trim(), category: editCategory }),
       });
       const data = (await response.json().catch(() => ({}))) as { memory?: MemoryItem; error?: string };
-      if (!response.ok || !data.memory) throw new Error(data.error ?? 'Could not update that memory.');
+      if (!response.ok || !data.memory) throw new Error(data.error ?? 'That change was not saved.');
       setMemories((previous) =>
         previous.map((item) => (item.id === data.memory?.id ? (data.memory as MemoryItem) : item)),
       );
       setEditing(null);
-      toast.success('Memory updated');
+      toast.success('Saved');
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not update that memory.');
+      toast.error(error instanceof Error ? error.message : 'That change was not saved.');
     } finally {
       setBusy(false);
     }
@@ -162,12 +154,12 @@ export function MemoryView({
       const response = await fetch(`/api/memory/${deleting.id}`, { method: 'DELETE' });
       if (!response.ok) {
         const data = (await response.json().catch(() => ({}))) as { error?: string };
-        throw new Error(data.error ?? 'Could not delete that memory.');
+        throw new Error(data.error ?? 'Could not delete that.');
       }
       setMemories((previous) => previous.filter((item) => item.id !== deleting.id));
-      toast.success('Memory deleted');
+      toast.success('Removed');
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not delete that memory.');
+      toast.error(error instanceof Error ? error.message : 'Could not delete that.');
     } finally {
       setBusy(false);
       setDeleting(null);
@@ -178,131 +170,121 @@ export function MemoryView({
     <div className="flex h-[calc(100dvh-3.5rem)] flex-col lg:h-dvh">
       <PageHeader
         title="Memory"
-        description={`${memories.length} saved ${memories.length === 1 ? 'fact' : 'facts'} · used only when relevant`}
+        description={`${memories.length} saved ${memories.length === 1 ? 'fact' : 'facts'} · used only when it matters`}
       />
 
       <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-3xl space-y-5 px-4 py-6 sm:px-6">
-          <Card>
-            <CardContent className="space-y-3 p-4 pt-4">
-              <div className="flex items-center gap-2">
-                <span className="grid size-7 place-items-center rounded-lg bg-primary-muted text-accent-foreground">
-                  <Brain className="size-3.5" />
-                </span>
-                <div>
-                  <p className="text-[13px] font-medium">Long-term memory</p>
-                  <p className="text-[11.5px] text-muted-foreground">
-                    Facts you tell me — role, sector, stage, constraints. Editable and deletable at any time.
-                  </p>
+        <div className="mx-auto w-full max-w-[46rem] space-y-9 px-5 py-8 sm:px-8 sm:py-10">
+          <section>
+            <h2 className="font-display text-[22px] leading-tight">Facts about you</h2>
+            <p className="mt-1.5 max-w-[36rem] text-[14px] leading-6 text-muted-foreground">
+              Your role, sector, stage and limits. The assistant reads these when they help, and you can
+              change or remove any of them.
+            </p>
+
+            {setupRequired ? (
+              <p className="mt-4 border-l-2 border-warning/60 pl-3 text-[13px] leading-6 text-muted-foreground">
+                Memory needs {missing.length > 0 ? missing.join(', ') : 'keys'} in{' '}
+                <code className="rounded bg-secondary px-1 font-mono text-[11.5px]">.env.local</code>.
+              </p>
+            ) : (
+              <form
+                className="mt-4 rounded border border-border bg-card p-3"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void add();
+                }}
+              >
+                <Label htmlFor="memory-input" className="sr-only">
+                  New fact
+                </Label>
+                <Textarea
+                  id="memory-input"
+                  value={draft}
+                  onChange={(event) => setDraft(event.target.value)}
+                  maxLength={300}
+                  placeholder="For example: we are a DPIIT-registered agri-tech startup in Kochi, pre-revenue."
+                  className="min-h-[72px] resize-y border-0 bg-transparent px-1 py-1 focus-visible:ring-0"
+                />
+                <div className="mt-1 flex flex-wrap items-center gap-2 border-t border-border/70 pt-2">
+                  <CategoryPicker value={draftCategory} onChange={setDraftCategory} />
+                  <span className="ml-auto text-[10.5px] tabular-nums text-muted-foreground">
+                    {draft.length}/300
+                  </span>
+                  <Button type="submit" size="sm" disabled={saving || draft.trim().length < 3} className="gap-1.5">
+                    <Plus className="size-3.5" /> {saving ? 'Saving…' : 'Add'}
+                  </Button>
                 </div>
+              </form>
+            )}
+          </section>
+
+          <section>
+            <h2 className="text-[10.5px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
+              Saved
+            </h2>
+
+            {loading ? (
+              <div className="mt-3 space-y-4 border-t border-border/70 pt-4">
+                <Skeleton className="h-5 w-2/3" />
+                <Skeleton className="h-5 w-1/2" />
               </div>
-
-              {setupRequired ? (
-                <p className="rounded-lg bg-secondary p-3 text-[12px] text-muted-foreground">
-                  Memory needs {missing.length > 0 ? missing.join(', ') : 'credentials'} configured in{' '}
-                  <code className="font-mono text-[11px]">.env.local</code>.
-                </p>
-              ) : (
-                <form
-                  className="space-y-2"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void add();
-                  }}
-                >
-                  <div className="space-y-1.5">
-                    <Label htmlFor="memory-input" className="sr-only">
-                      New memory
-                    </Label>
-                    <Textarea
-                      id="memory-input"
-                      value={draft}
-                      onChange={(event) => setDraft(event.target.value)}
-                      maxLength={300}
-                      placeholder="e.g. We are a DPIIT-registered agri-tech startup based in Kochi, pre-revenue."
-                      className="min-h-[72px] resize-y"
-                    />
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <CategoryPicker value={draftCategory} onChange={setDraftCategory} />
-                    <Button type="submit" size="sm" disabled={saving || draft.trim().length < 3} className="gap-1.5">
-                      <Plus className="size-3.5" /> {saving ? 'Saving…' : 'Add memory'}
-                    </Button>
-                    <span className="ml-auto text-[10.5px] tabular-nums text-muted-foreground">
-                      {draft.length}/300
-                    </span>
-                  </div>
-                </form>
-              )}
-            </CardContent>
-          </Card>
-
-          {loading ? (
-            <div className="space-y-2">
-              <Skeleton className="h-16 w-full" />
-              <Skeleton className="h-16 w-full" />
-            </div>
-          ) : memories.length === 0 ? (
-            <Card>
-              <CardContent className="p-8 text-center">
-                <p className="text-sm font-medium">Nothing remembered yet</p>
-                <p className="mx-auto mt-1 max-w-sm text-[12.5px] leading-5 text-muted-foreground">
-                  Useful facts are also picked up automatically from what you say in chat, then shown here for review.
-                </p>
-              </CardContent>
-            </Card>
-          ) : (
-            <ul className="space-y-2">
-              {memories.map((memory) => (
-                <li key={memory.id}>
-                  <Card>
-                    <CardContent className="flex items-start gap-3 p-3.5 pt-3.5">
-                      <Badge tone={CATEGORY_TONE[memory.category]} className="mt-0.5 shrink-0">
+            ) : memories.length === 0 ? (
+              <div className="mt-2 border-t border-border/70 py-8 text-[13.5px] leading-6 text-muted-foreground">
+                Nothing saved yet. Facts are also picked up from what you say in a conversation, and
+                they appear here for you to keep or remove.
+              </div>
+            ) : (
+              <ul className="mt-2 border-t border-border/70">
+                {memories.map((memory) => (
+                  <li key={memory.id} className="flex items-start gap-3 border-b border-border/70 py-3.5">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
                         {CATEGORY_LABEL[memory.category]}
-                      </Badge>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[13px] leading-5">{memory.content}</p>
-                        <p className="mt-0.5 text-[10.5px] text-muted-foreground">
-                          updated {formatRelativeTime(memory.updatedAt)}
-                        </p>
-                      </div>
-                      <div className="flex shrink-0 gap-0.5">
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label="Edit memory"
-                          onClick={() => {
-                            setEditing(memory);
-                            setEditValue(memory.content);
-                            setEditCategory(memory.category);
-                          }}
-                        >
-                          <Pencil className="size-3.5" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label="Delete memory"
-                          className="text-muted-foreground hover:text-destructive"
-                          onClick={() => setDeleting(memory)}
-                        >
-                          <Trash2 className="size-3.5" />
-                        </Button>
-                      </div>
-                    </CardContent>
-                  </Card>
-                </li>
-              ))}
-            </ul>
-          )}
+                      </p>
+                      <p className="mt-0.5 text-[14.5px] leading-6">{memory.content}</p>
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">
+                        changed {formatRelativeTime(memory.updatedAt)}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 gap-0.5">
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label="Edit this fact"
+                        onClick={() => {
+                          setEditing(memory);
+                          setEditValue(memory.content);
+                          setEditCategory(memory.category);
+                        }}
+                      >
+                        <Pencil className="size-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label="Delete this fact"
+                        className="hover:text-destructive"
+                        onClick={() => setDeleting(memory)}
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         </div>
       </div>
 
       <Dialog open={Boolean(editing)} onOpenChange={(open) => !open && setEditing(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Edit memory</DialogTitle>
-            <DialogDescription>Only keep durable facts — questions and one-off details should not live here.</DialogDescription>
+            <DialogTitle>Edit this fact</DialogTitle>
+            <DialogDescription>
+              Keep durable facts only. Questions and one-off details do not belong here.
+            </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
             <Textarea
@@ -317,11 +299,11 @@ export function MemoryView({
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setEditing(null)} disabled={busy}>
+            <Button variant="ghost" onClick={() => setEditing(null)} disabled={busy}>
               Cancel
             </Button>
             <Button onClick={saveEdit} disabled={busy || editValue.trim().length < 3}>
-              {busy ? 'Saving…' : 'Save changes'}
+              {busy ? 'Saving…' : 'Save'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -330,8 +312,9 @@ export function MemoryView({
       <ConfirmDialog
         open={Boolean(deleting)}
         onOpenChange={(open) => !open && setDeleting(null)}
-        title="Forget this fact?"
+        title="Remove this fact?"
         description={deleting?.content ?? ''}
+        confirmLabel="Remove"
         loading={busy}
         onConfirm={remove}
       />

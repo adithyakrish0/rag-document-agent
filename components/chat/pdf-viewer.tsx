@@ -1,6 +1,6 @@
 'use client';
 
-import { ExternalLink, Loader2, X } from 'lucide-react';
+import { ArrowUpRight, Loader2, X } from 'lucide-react';
 import * as React from 'react';
 import { Document, Page, pdfjs } from 'react-pdf';
 import 'react-pdf/dist/esm/Page/TextLayer.css';
@@ -71,7 +71,7 @@ export function PdfViewer({ citation, onClose }: { citation: Citation; onClose: 
         const response = await fetch(`/api/pdf/${citation.documentId}`, { cache: 'no-store' });
         const data = (await response.json().catch(() => ({}))) as { url?: string; error?: string };
         if (!response.ok || !data.url) {
-          throw new Error(data.error ?? 'The source PDF is not available for this document.');
+          throw new Error(data.error ?? 'The PDF for this document is not available.');
         }
         if (!cancelled) setUrl(data.url);
       } catch (caught) {
@@ -93,46 +93,46 @@ export function PdfViewer({ citation, onClose }: { citation: Citation; onClose: 
   return (
     <>
       <div
-        className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[1px] lg:hidden"
+        className="fixed inset-0 z-40 bg-foreground/30 lg:hidden"
         role="presentation"
         onClick={onClose}
       />
-      <aside className="fixed inset-y-0 right-0 z-50 flex w-full max-w-xl flex-col border-l border-border bg-background shadow-2xl">
-        <header className="flex items-center gap-2 border-b border-border px-4 py-3">
+      <aside className="fixed inset-y-0 right-0 z-50 flex w-full max-w-xl flex-col border-l border-border bg-background">
+        <header className="flex items-start gap-2 border-b border-border/70 px-4 py-3">
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold">{citation.documentName}</p>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="truncate font-display text-[15px] leading-snug">{citation.documentName}</p>
+            <p className="mt-0.5 text-[11.5px] text-muted-foreground">
               Page {citation.page}
-              {numPages ? ` of ${numPages}` : ''} · cited passage highlighted below
+              {numPages ? ` of ${numPages}` : ''} · the cited text is marked on the page
             </p>
           </div>
-          <div className="ml-auto flex items-center gap-1">
+          <div className="ml-auto flex items-center gap-0.5">
             {url ? (
-              <Button asChild variant="ghost" size="icon-sm" aria-label="Open PDF in a new tab">
+              <Button asChild variant="ghost" size="icon-sm" aria-label="Open the PDF in a new tab">
                 <a href={url} target="_blank" rel="noreferrer">
-                  <ExternalLink />
+                  <ArrowUpRight />
                 </a>
               </Button>
             ) : null}
-            <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close viewer">
+            <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close the page viewer">
               <X />
             </Button>
           </div>
         </header>
 
-        <div className="scrollbar-thin flex-1 overflow-y-auto bg-secondary/40 p-3">
+        <div className="scrollbar-thin flex-1 overflow-y-auto bg-secondary/40 p-3 sm:p-4">
           {error ? (
-            <div className="rounded-lg border border-border bg-background p-4 text-sm text-muted-foreground">
+            <div className="border-l-2 border-destructive/60 pl-3 text-[13px] text-muted-foreground">
               {error}
             </div>
           ) : !url ? (
             <div className="space-y-3">
-              <Skeleton className="h-6 w-1/3" />
+              <Skeleton className="h-5 w-1/3" />
               <Skeleton className="h-[420px] w-full" />
             </div>
           ) : (
             <div className="flex flex-col items-center gap-3">
-              <div className="overflow-hidden rounded-lg border border-border bg-white shadow-sm">
+              <div className="overflow-hidden border border-border bg-white">
                 <Document
                   file={url}
                   onLoadSuccess={(pdf) => setNumPages(pdf.numPages)}
@@ -142,7 +142,9 @@ export function PdfViewer({ citation, onClose }: { citation: Citation; onClose: 
                     </div>
                   }
                   error={
-                    <div className="p-4 text-sm text-muted-foreground">This PDF could not be rendered.</div>
+                    <div className="p-4 text-[13px] text-muted-foreground">
+                      This PDF could not be shown here.
+                    </div>
                   }
                 >
                   <Page
@@ -155,11 +157,11 @@ export function PdfViewer({ citation, onClose }: { citation: Citation; onClose: 
                 </Document>
               </div>
 
-              <div className="w-full rounded-lg border border-primary/25 bg-primary-muted/60 p-3">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-accent-foreground">
-                  Cited passage · p. {citation.page}
+              <div className="w-full border-t border-border pt-3">
+                <p className="text-[10.5px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+                  Cited text · page {citation.page}
                 </p>
-                <p className="mt-1.5 whitespace-pre-wrap text-[12.5px] leading-6 text-foreground/90">
+                <p className="mt-1.5 whitespace-pre-wrap text-[13.5px] leading-6 text-foreground/90">
                   {citation.passage}
                 </p>
               </div>

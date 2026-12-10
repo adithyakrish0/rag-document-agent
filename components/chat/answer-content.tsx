@@ -31,11 +31,13 @@ function inline(
           key={`${keyPrefix}-c-${index}`}
           type="button"
           onClick={() => onCitation(documentName, page)}
-          className="mx-0.5 inline-flex translate-y-[-1px] items-center gap-1 rounded-md border border-primary/25 bg-primary-muted px-1.5 py-0.5 align-baseline text-[11px] font-medium leading-4 text-accent-foreground transition-colors hover:border-primary/50 hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          className="mx-0.5 inline-flex items-baseline gap-1 rounded border border-border bg-secondary/70 px-1.5 py-[1px] align-baseline text-[12px] font-medium leading-5 tabular-nums text-foreground transition-colors hover:border-primary/60 hover:bg-primary-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
           title={`Open ${documentName}, page ${page}`}
         >
-          {documentName.length > 28 ? `${documentName.slice(0, 27)}…` : documentName}
-          <span className="text-muted-foreground">p. {page}</span>
+          <span className="max-w-[9rem] truncate text-[11.5px] font-normal text-muted-foreground">
+            {documentName.length > 26 ? `${documentName.slice(0, 25)}…` : documentName}
+          </span>
+          <span className="text-primary">p. {page}</span>
         </button>,
       );
     }
@@ -49,7 +51,7 @@ function inline(
 
 /**
  * Renders the model's answer: paragraphs, flat lists and inline `[Doc, p. N]`
- * markers turned into buttons that open the cited PDF page.
+ * markers turned into small page tags that open the cited PDF page.
  */
 export function AnswerContent({
   text,

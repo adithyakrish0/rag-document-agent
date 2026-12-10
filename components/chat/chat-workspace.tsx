@@ -1,7 +1,7 @@
 'use client';
 
 import {
-  AlertTriangle,
+  ArrowUpRight,
   Check,
   ChevronDown,
   Copy,
@@ -9,7 +9,6 @@ import {
   FileText,
   Loader2,
   RefreshCw,
-  Sparkles,
   Volume2,
   X,
 } from 'lucide-react';
@@ -23,7 +22,7 @@ import { EvidencePanel } from '@/components/chat/evidence-panel';
 import { PdfViewer } from '@/components/chat/pdf-viewer';
 import { SetupNotice } from '@/components/chat/setup-notice';
 import { Button } from '@/components/ui/button';
-import { Badge, Card, CardContent, Skeleton } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/card';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -46,7 +45,7 @@ import type {
   Suggestion,
   TraceStep,
 } from '@/lib/types';
-import { cn, pluralize } from '@/lib/utils';
+import { pluralize } from '@/lib/utils';
 
 type StreamState = {
   trace: TraceStep[];
@@ -60,7 +59,7 @@ function plainText(answer: string): string {
   return answer.replace(CITATION_MARKER, '').replace(/\s{2,}/g, ' ').trim();
 }
 
-function MessageBubble({
+function MessageBlock({
   message,
   onCitation,
   onOpenSource,
@@ -96,65 +95,100 @@ function MessageBubble({
   if (message.role === 'user') {
     return (
       <div className="flex justify-end">
-        <div className="max-w-[85%] rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-[14px] leading-6 text-primary-foreground shadow-sm">
-          {message.content}
+        <div className="max-w-[85%] border-b border-border pb-2 text-right">
+          <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+            You asked
+          </p>
+          <p className="mt-1 font-display text-[18px] leading-7 text-foreground">{message.content}</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="flex gap-3">
-      <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg bg-primary-muted text-accent-foreground">
-        <Sparkles className="size-3.5" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="rounded-2xl rounded-tl-md border border-border bg-card px-4 py-3 shadow-sm">
-          {message.isRefusal ? (
-            <div className="flex items-start gap-2">
-              <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-amber-500" />
-              <p className="text-[14px] font-medium leading-6">{message.content}</p>
-            </div>
-          ) : (
-            <AnswerContent
-              text={message.content}
-              onCitation={(documentName, page) => onCitation(message.sources, documentName, page)}
-            />
-          )}
-
-          {message.isRefusal && message.sources.length > 0 ? (
-            <p className="mt-2 text-[12px] leading-5 text-muted-foreground">
-              The closest passages I found are listed below — none of them contain the answer.
-            </p>
-          ) : null}
-
-          <EvidencePanel
-            sources={message.sources}
-            trace={message.trace}
-            warnings={message.warnings}
-            claims={message.claims}
-            onOpenSource={onOpenSource}
-          />
+    <article>
+      {message.isRefusal ? (
+        <div className="border-l-2 border-primary/50 pl-4 sm:pl-5">
+          <p className="font-display text-[19px] leading-8 text-foreground">{message.content}</p>
+          <p className="mt-1.5 max-w-prose text-[14px] leading-6 text-muted-foreground">
+            The question is outside these documents. There is no answer to give from the pages that
+            were read.
+          </p>
         </div>
+      ) : (
+        <AnswerContent
+          text={message.content}
+          onCitation={(documentName, page) => onCitation(message.sources, documentName, page)}
+        />
+      )}
 
-        <div className="mt-1.5 flex items-center gap-1 text-muted-foreground">
-          <Button variant="ghost" size="icon-sm" onClick={copy} aria-label="Copy answer">
-            {copied ? <Check className="text-emerald-600 dark:text-emerald-400" /> : <Copy />}
-          </Button>
-          <Button variant="ghost" size="icon-sm" onClick={speak} aria-label="Read the answer aloud">
-            <Volume2 />
-          </Button>
-          {message.citations.length > 0 ? (
-            <span className="text-[11px]">
-              {message.citations.length} cited {pluralize(message.citations.length, 'page')}
-            </span>
-          ) : null}
-          <span className="ml-auto text-[10.5px] tabular-nums">
-            {new Date(message.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+      <EvidencePanel
+        sources={message.sources}
+        trace={message.trace}
+        warnings={message.warnings}
+        claims={message.claims}
+        onOpenSource={onOpenSource}
+      />
+
+      <div className="mt-4 flex items-center gap-1 text-muted-foreground">
+        <Button variant="ghost" size="icon-sm" onClick={copy} aria-label="Copy answer">
+          {copied ? <Check className="text-success" /> : <Copy />}
+        </Button>
+        <Button variant="ghost" size="icon-sm" onClick={speak} aria-label="Read the answer aloud">
+          <Volume2 />
+        </Button>
+        {message.citations.length > 0 ? (
+          <span className="ml-1 text-[11.5px]">
+            {message.citations.length} cited {pluralize(message.citations.length, 'page')}
           </span>
-        </div>
+        ) : null}
+        <span className="ml-auto text-[11px] tabular-nums">
+          {new Date(message.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+        </span>
       </div>
-    </div>
+    </article>
+  );
+}
+
+function KnowledgeList({ documents }: { documents: DocumentRecord[] }) {
+  const pages = documents.reduce((sum, document) => sum + document.pageCount, 0);
+  return (
+    <section className="mt-9">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-[10.5px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
+          What it has read
+        </h2>
+        <span className="text-[11.5px] tabular-nums text-muted-foreground">
+          {documents.length} {pluralize(documents.length, 'document')} · {pages}{' '}
+          {pluralize(pages, 'page')}
+        </span>
+      </div>
+      <ul className="mt-2 border-t border-border/70">
+        {documents.slice(0, 6).map((document) => (
+          <li
+            key={document.id}
+            className="flex items-baseline gap-3 border-b border-border/70 py-2.5"
+          >
+            <FileText className="size-3.5 shrink-0 translate-y-0.5 text-muted-foreground" aria-hidden />
+            <span className="min-w-0 flex-1 truncate text-[14px] text-foreground">{document.name}</span>
+            {document.isDemo ? (
+              <span className="hidden shrink-0 text-[10.5px] uppercase tracking-[0.12em] text-muted-foreground sm:block">
+                Sample
+              </span>
+            ) : null}
+            <span className="w-14 shrink-0 text-right text-[12.5px] tabular-nums text-muted-foreground">
+              {document.pageCount} pp.
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2.5 text-[12.5px] text-muted-foreground">
+        <Link href="/documents" className="underline decoration-border underline-offset-4 hover:decoration-primary">
+          Add a PDF
+        </Link>{' '}
+        and it is searchable in a minute or two.
+      </p>
+    </section>
   );
 }
 
@@ -336,7 +370,7 @@ export function ChatWorkspace({
 
       if (!response.ok || !response.body) {
         const data = (await response.json().catch(() => ({}))) as { error?: string };
-        throw new Error(data.error ?? 'The assistant could not answer. Please try again.');
+        throw new Error(data.error ?? 'The answer did not arrive. Please try again.');
       }
 
       const reader = response.body.getReader();
@@ -415,15 +449,15 @@ export function ChatWorkspace({
         errors?: string[];
         error?: string;
       };
-      if (!response.ok) throw new Error(data.error ?? data.errors?.[0] ?? 'Could not seed the demo.');
+      if (!response.ok) throw new Error(data.error ?? data.errors?.[0] ?? 'Could not load the sample documents.');
       if (data.errors && data.errors.length > 0) {
-        toast.warning(`Seeded with warnings: ${data.errors[0]}`);
+        toast.warning(`Loaded with one problem: ${data.errors[0]}`);
       } else {
-        toast.success('Demo documents are ready — try one of the questions.');
+        toast.success('The sample documents are ready.');
       }
       await Promise.all([loadDocuments(), loadSuggestions()]);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not seed the demo.');
+      toast.error(error instanceof Error ? error.message : 'Could not load the sample documents.');
     } finally {
       setSeeding(false);
     }
@@ -436,22 +470,22 @@ export function ChatWorkspace({
 
   return (
     <div className="flex h-[calc(100dvh-3.5rem)] flex-col lg:h-dvh">
-      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border px-4 sm:px-6">
-        <div className="min-w-0">
-          <h1 className="truncate text-sm font-semibold">Chat</h1>
-          <p className="hidden truncate text-[11px] text-muted-foreground sm:block">
+      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border/70 px-5 sm:px-8">
+        <div className="flex min-w-0 items-baseline gap-3">
+          <h1 className="font-display text-[17px] leading-tight">Ask the documents</h1>
+          <p className="hidden truncate text-[12px] text-muted-foreground md:block">
             {autoSeeding
-              ? 'Loading the demo corpus…'
+              ? 'Loading the sample documents…'
               : documentsLoaded
-                ? `${readyDocuments.length} ${pluralize(readyDocuments.length, 'document')} indexed · answers cite the exact page`
-                : 'Loading documents…'}
+                ? `${readyDocuments.length} ${pluralize(readyDocuments.length, 'document')} ready`
+                : 'Loading…'}
           </p>
         </div>
 
         <div className="ml-auto flex items-center gap-1.5">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm" className="gap-1.5">
+              <Button variant="ghost" size="sm" className="gap-1.5 text-[12.5px]">
                 <FileText className="size-3.5" />
                 <span className="max-w-[9rem] truncate">{filterName}</span>
                 <ChevronDown className="size-3 opacity-60" />
@@ -484,7 +518,7 @@ export function ChatWorkspace({
           </DropdownMenu>
 
           {conversationId ? (
-            <Button asChild variant="ghost" size="sm">
+            <Button asChild variant="ghost" size="sm" className="text-[12.5px]">
               <a href={`/api/conversations/${conversationId}/export`} download aria-label="Export conversation">
                 <Download className="size-3.5" />
                 <span className="hidden sm:inline">Export</span>
@@ -495,94 +529,99 @@ export function ChatWorkspace({
       </header>
 
       <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6">
+        <div className="mx-auto w-full max-w-[48rem] px-5 pb-10 pt-8 sm:px-8 sm:pt-12">
           {setupRequired ? (
-            <div className="mb-5">
+            <div className="mb-6">
               <SetupNotice missing={missing} />
             </div>
           ) : null}
 
           {loading ? (
             <div className="space-y-6">
-              <Skeleton className="ml-auto h-16 w-2/3" />
-              <Skeleton className="h-40 w-full" />
-              <Skeleton className="ml-auto h-12 w-1/2" />
+              <Skeleton className="ml-auto h-10 w-1/2" />
+              <Skeleton className="h-32 w-full" />
+              <Skeleton className="ml-auto h-10 w-1/3" />
             </div>
           ) : messages.length === 0 && !stream ? (
-            <div className="py-6">
-              <div className="mb-8 text-center">
-                <span className="mx-auto mb-4 grid size-11 place-items-center rounded-xl bg-primary-muted text-accent-foreground">
-                  <Sparkles className="size-5" />
-                </span>
-                <h2 className="text-balance text-2xl font-semibold tracking-tight sm:text-[28px]">
-                  Ask across your documents.
-                </h2>
-                <p className="mx-auto mt-2 max-w-xl text-balance text-[13.5px] leading-6 text-muted-foreground">
-                  Every answer is built from retrieved passages, cited to the page, then re-checked claim by claim.
-                  If the documents do not answer it, you will be told so.
-                </p>
-              </div>
+            <div>
+              <p className="text-[10.5px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
+                Kerala startup grants
+              </p>
+              <h2 className="mt-3 max-w-[34rem] font-display text-[30px] leading-[1.15] text-foreground sm:text-[36px]">
+                A policy assistant for Kerala startup grant documents.
+              </h2>
+              <p className="mt-4 max-w-[36rem] text-[16px] leading-7 text-muted-foreground">
+                Ask about eligibility, amounts or process. The answer comes from the pages below, and
+                each claim carries the page number it was taken from.
+              </p>
 
               {!documentsLoaded || autoSeeding ? (
-                <Card className="mb-5 border-primary/25 bg-primary-muted/40">
-                  <CardContent className="flex items-center gap-2.5 p-4 pt-4 text-[12.5px] leading-5 text-muted-foreground">
-                    <Loader2 className="size-4 shrink-0 animate-spin text-primary" />
-                    {autoSeeding
-                      ? 'Loading the demo corpus (3 PDFs) — starter questions work as soon as it is ready.'
-                      : 'Loading your documents…'}
-                  </CardContent>
-                </Card>
+                <p className="mt-8 flex items-center gap-2 text-[13px] text-muted-foreground">
+                  <Loader2 className="size-3.5 animate-spin" />
+                  {autoSeeding ? 'Loading the sample documents…' : 'Loading your documents…'}
+                </p>
               ) : readyDocuments.length === 0 && !setupRequired ? (
-                <Card className="mb-5 border-primary/25 bg-primary-muted/40">
-                  <CardContent className="flex flex-col items-start gap-3 p-4 pt-4 sm:flex-row sm:items-center">
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium">No documents yet</p>
-                      <p className="text-[12.5px] leading-5 text-muted-foreground">
-                        Upload PDFs, or load the demo corpus (Kerala startup grants &amp; policies) to try it now.
-                      </p>
-                    </div>
-                    <div className="flex gap-2">
-                      <Button size="sm" onClick={startDemo} disabled={seeding}>
-                        {seeding ? <Loader2 className="animate-spin" /> : <RefreshCw />}
-                        {seeding ? 'Seeding…' : 'Try the demo'}
-                      </Button>
-                      <Button asChild size="sm" variant="outline">
-                        <Link href="/documents">Upload</Link>
-                      </Button>
-                    </div>
-                  </CardContent>
-                </Card>
-              ) : null}
+                <div className="mt-8 border-y border-border/70 py-5">
+                  <p className="text-[14px] text-foreground">No documents yet.</p>
+                  <p className="mt-1 text-[13px] leading-6 text-muted-foreground">
+                    Upload a PDF, or load the three sample scheme documents to try it.
+                  </p>
+                  <div className="mt-3 flex flex-wrap items-center gap-3">
+                    <Button size="sm" onClick={startDemo} disabled={seeding}>
+                      {seeding ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+                      {seeding ? 'Loading…' : 'Load sample documents'}
+                    </Button>
+                    <Link
+                      href="/documents"
+                      className="text-[13px] underline decoration-border underline-offset-4 hover:decoration-primary"
+                    >
+                      Upload a PDF
+                    </Link>
+                  </div>
+                </div>
+              ) : (
+                <KnowledgeList documents={readyDocuments} />
+              )}
 
-              <div className="grid gap-2 sm:grid-cols-2">
-                {!suggestionsLoaded && suggestions.length === 0
-                  ? [0, 1, 2, 3].map((index) => (
-                      <Skeleton key={index} className="h-[74px] w-full rounded-xl" />
-                    ))
-                  : (suggestions.length > 0
+              <section className="mt-9">
+                <h2 className="text-[10.5px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
+                  Try one
+                </h2>
+                {!suggestionsLoaded && suggestions.length === 0 ? (
+                  <div className="mt-2 space-y-3 border-t border-border/70 pt-3">
+                    <Skeleton className="h-4 w-3/4" />
+                    <Skeleton className="h-4 w-2/3" />
+                    <Skeleton className="h-4 w-4/5" />
+                  </div>
+                ) : (
+                  <ul className="mt-2 divide-y divide-border/70 border-y border-border/70">
+                    {(suggestions.length > 0
                       ? suggestions
-                      : [{ question: 'What can I ask?', reason: 'Upload a document to begin' }]
+                      : [{ question: 'What can I ask?', reason: '' }]
                     ).map((suggestion) => (
-                  <button
-                    key={suggestion.question}
-                    type="button"
-                    disabled={setupRequired || busy || autoSeeding}
-                    onClick={() => void send(suggestion.question)}
-                    className="group rounded-xl border border-border bg-card p-3.5 text-left transition-all hover:border-primary/40 hover:bg-primary-muted/30 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    <span className="flex items-start gap-2">
-                      <Sparkles className="mt-0.5 size-3.5 shrink-0 text-primary" />
-                      <span className="text-[13px] font-medium leading-5">{suggestion.question}</span>
-                    </span>
-                    <span className="mt-1.5 block pl-5 text-[11px] text-muted-foreground">{suggestion.reason}</span>
-                  </button>
-                ))}
-              </div>
+                      <li key={suggestion.question}>
+                        <button
+                          type="button"
+                          disabled={setupRequired || busy || autoSeeding}
+                          onClick={() => void send(suggestion.question)}
+                          className="group flex w-full items-start gap-4 py-3 text-left transition-colors hover:text-primary disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          <span className="text-[15px] leading-6">{suggestion.question}</span>
+                          <ArrowUpRight
+                            className="ml-auto mt-1 size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary"
+                            aria-hidden
+                          />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
             </div>
           ) : (
-            <div className="space-y-6 pb-4">
+            <div className="space-y-9 pb-4">
               {messages.map((message) => (
-                <MessageBubble
+                <MessageBlock
                   key={message.id}
                   message={message}
                   onCitation={openCitation}
@@ -591,34 +630,35 @@ export function ChatWorkspace({
               ))}
 
               {stream ? (
-                <div className="flex gap-3">
-                  <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg bg-primary-muted text-accent-foreground">
-                    <Loader2 className="size-3.5 animate-spin" />
-                  </span>
-                  <div className="min-w-0 flex-1 rounded-2xl rounded-tl-md border border-border bg-card px-4 py-3 shadow-sm">
-                    {stream.text ? (
-                      <p className="whitespace-pre-wrap text-[14px] leading-7">{stream.text}</p>
-                    ) : (
-                      <p className="text-[13px] text-muted-foreground">Reading your documents…</p>
-                    )}
+                <article className="animate-fade-up">
+                  {stream.text ? (
+                    <p className="whitespace-pre-wrap text-[16.5px] leading-[1.8]">{stream.text}</p>
+                  ) : (
+                    <p className="flex items-center gap-2 text-[13.5px] text-muted-foreground">
+                      <Loader2 className="size-3.5 animate-spin" />
+                      Reading the documents…
+                    </p>
+                  )}
 
-                    <ol className="mt-3 space-y-1.5">
-                      {stream.trace.map((step, index) => (
-                        <li key={`${step.step}-${index}`} className="flex items-center gap-2 text-[11.5px] text-muted-foreground">
-                          <Check className="size-3 text-emerald-600 dark:text-emerald-400" />
-                          <span className="font-medium text-foreground/80">{step.label}</span>
-                          {step.detail ? <span className="truncate">· {step.detail}</span> : null}
-                        </li>
-                      ))}
-                      {stream.sources.length > 0 ? (
-                        <li className="flex items-center gap-2 text-[11.5px] text-muted-foreground">
-                          <Badge tone="primary">{stream.sources.length} passages</Badge>
-                          verifying claims against sources…
-                        </li>
-                      ) : null}
-                    </ol>
-                  </div>
-                </div>
+                  <ol className="mt-4 space-y-1">
+                    {stream.trace.map((step, index) => (
+                      <li
+                        key={`${step.step}-${index}`}
+                        className="flex items-baseline gap-2 text-[11.5px] text-muted-foreground"
+                      >
+                        <span className="size-1 rounded-full bg-primary/60" aria-hidden />
+                        <span>{step.label}</span>
+                        {step.detail ? <span className="truncate opacity-80">· {step.detail}</span> : null}
+                      </li>
+                    ))}
+                    {stream.sources.length > 0 ? (
+                      <li className="flex items-baseline gap-2 text-[11.5px] text-muted-foreground">
+                        <span className="size-1 rounded-full bg-primary/60" aria-hidden />
+                        {stream.sources.length} passages found, checking each claim
+                      </li>
+                    ) : null}
+                  </ol>
+                </article>
               ) : null}
               <div ref={bottomRef} />
             </div>
@@ -627,17 +667,16 @@ export function ChatWorkspace({
       </div>
 
       {errorNotice ? (
-        <div className="mx-auto w-full max-w-3xl px-4 sm:px-6">
-          <div className="flex items-start gap-2.5 rounded-xl border border-destructive/30 bg-destructive/5 p-3">
-            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" />
-            <div className="min-w-0 flex-1 text-[12.5px] leading-5">
-              <p className="font-medium">That answer did not finish</p>
+        <div className="mx-auto w-full max-w-[48rem] px-5 sm:px-8">
+          <div className="flex items-start gap-3 border-l-2 border-destructive/70 py-2 pl-3">
+            <div className="min-w-0 flex-1 text-[13px] leading-6">
+              <p className="font-medium">The answer stopped before it finished.</p>
               <p className="text-muted-foreground">{errorNotice}</p>
             </div>
             {lastQuestion ? (
               <Button
                 size="sm"
-                variant="outline"
+                variant="ghost"
                 disabled={busy}
                 onClick={() => {
                   setErrorNotice(null);
@@ -650,7 +689,7 @@ export function ChatWorkspace({
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label="Dismiss error"
+              aria-label="Dismiss"
               onClick={() => setErrorNotice(null)}
             >
               <X className="size-3.5" />
@@ -665,10 +704,10 @@ export function ChatWorkspace({
         disabled={setupRequired}
         placeholder={
           setupRequired
-            ? 'Add your Supabase and Gemini credentials to start'
+            ? 'Add your Supabase and Gemini keys to start'
             : documents.length === 0
-              ? 'Upload a PDF first, or load the demo corpus'
-              : 'Ask about your documents…'
+              ? 'Upload a PDF first, or load the sample documents'
+              : 'Ask about eligibility, amounts or process…'
         }
       />
 
