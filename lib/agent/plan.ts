@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { env } from '@/lib/env';
 import { generateJson } from '@/lib/gemini';
 import { SYSTEM_PROMPT, buildPlanPrompt } from '@/lib/agent/prompts';
 import type { ChatTurn } from '@/lib/types';
@@ -45,6 +46,7 @@ export async function planQuery(input: {
       validate: (value) => planSchema.parse(value),
       temperature: 0.1,
       maxOutputTokens: 400,
+      model: env.fastModel,
       label: 'plan',
     });
 

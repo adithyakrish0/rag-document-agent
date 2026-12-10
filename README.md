@@ -47,11 +47,11 @@ _(Placeholders — add your own captures after the first run.)_
 **Retrieval + agent** (`lib/agent`)
 1. **Memory** — saved facts that lexically overlap the question, injected as context (never as evidence).
 2. **Rewrite** — follow-ups become standalone queries using the rolling history + summary.
-3. **Plan** — 1–4 retrieval sub-questions, only for genuinely compound questions (heuristic gate first, then one LLM call).
+3. **Plan** — 1–4 retrieval sub-questions, only for genuinely compound questions. A single-part question skips this step (and its model call) entirely.
 4. **Hybrid retrieve** — `hybrid_search` RPC: HNSW cosine + `websearch_to_tsquery`, fused with reciprocal rank fusion; per-sub-question results merged.
 5. **Rerank** — deterministic second stage: semantic score + query-term coverage + keyword score + phrase/document-name bonuses, near-duplicate removal, max 2 chunks per page.
-6. **Answer** — structured JSON (`found`, `answer`, `claims[]` with source ids) constrained by Zod.
-7. **Verify** — each claim re-checked against only its cited chunk; unsupported sentences are removed from the answer and listed in the UI.
+6. **Answer** — streamed as plain text from the main model, with inline `[Document, p. N]` citations, so the first words reach the UI while the model is still writing.
+7. **Verify** — every cited sentence becomes a claim and all claims are re-checked in **one** batched call, against only their own cited chunk. Unsupported sentences and factual sentences with no citation are removed and listed in the UI.
 
 **Chat UX**
 - Streaming (SSE) with a live "how I answered" trace, then the answer.
@@ -95,8 +95,9 @@ U -->|/api/pdf/:id| ST[(Storage signed URL)]
 **Request path for one question**
 
 ```
-question ──► memory ──► rewrite ──► plan ──► retrieve (n queries) ──► rerank (8)
-        ──► answer (JSON + claims) ──► verify (per claim) ──► strip unresolved citations ──► stream
+question ──► memory ──► rewrite (follow-ups only) ──► plan (compound only) ──► retrieve (n queries) ──► rerank (6)
+        ──► answer (streamed text) ──► drop unresolved citations ──► drop uncited sentences
+        ──► verify (one batched call) ──► remove unsupported sentences ──► final
 ```
 
 Everything model-facing runs in Node route handlers; the browser sees only JSON/SSE.
@@ -120,7 +121,7 @@ See `db/migrations/0001_init.sql` for the tables, the `hybrid_search` function, 
 - **Next.js 14** App Router + TypeScript (strict, `noUncheckedIndexedAccess`, no `any`)
 - **Tailwind CSS** with shadcn/ui-style components on Radix primitives
 - **Supabase** Postgres + pgvector + Storage
-- **Gemini** `gemini-2.5-flash` for generation and `gemini-embedding-001` (768 dims) for embeddings
+- **Gemini** `gemini-2.5-flash` for the answer, `gemini-2.5-flash-lite` for rewrite, plan and the claim check, and `gemini-embedding-001` (768 dims) for embeddings
 - `unpdf` for server-side extraction, `react-pdf` for the citation viewer
 - Vitest for unit tests, Zod for validation
 
@@ -149,7 +150,8 @@ cp .env.example .env.local
 | `NEXT_PUBLIC_SUPABASE_URL` | yes | Project URL |
 | `SUPABASE_SERVICE_ROLE_KEY` | yes | **Server only.** Bypasses RLS; never expose it |
 | `GEMINI_API_KEY` | yes | Google AI Studio; free tier is enough |
-| `GEMINI_CHAT_MODEL` | no | default `gemini-2.5-flash` |
+| `GEMINI_CHAT_MODEL` | no | default `gemini-2.5-flash` (writes the answer) |
+| `GEMINI_FAST_MODEL` | no | default `gemini-2.5-flash-lite` (rewrite and plan only) |
 | `GEMINI_EMBEDDING_MODEL` | no | default `gemini-embedding-001` |
 | `EMBEDDING_DIM` | no | default `768`, must match `vector(n)` |
 | `SUPABASE_DOCUMENTS_BUCKET` | no | default `documents` |
@@ -200,20 +202,34 @@ npm run eval -- --limit 5  # smoke test
 - **citation accuracy** — at least one citation resolves to the expected document **and page**,
 - **refusal** — 4 out-of-scope questions must be refused rather than answered from general knowledge.
 
-It prints a pass-rate table, a per-category breakdown, the failures, and writes `eval-results.json`.
+It prints a pass-rate table, a per-category breakdown, the failures, and writes `eval-results.json`. Set `EVAL_GAP_MS` to change the pause between cases (default 2.5s, so the free tier does not answer with `429`).
 
-> **Status:** run on 2026-12-08 against the seeded demo corpus with `gemini-2.5-flash` + `gemini-embedding-001` on the Gemini free tier. Repeated runs land at **18–20/20**; every miss so far was a transient upstream `503`/`429`, surfaced as an error after retries — never as a wrong or uncited answer.
+```bash
+npm run profile -- "What is the maximum funding under the KSUM Seed Fund?"
+```
 
-| Category | Expected | Actual |
-| --- | --- | --- |
-| Seed Fund | 6/6 | 6/6 |
-| Innovation Grant | 4/4 | 4/4 |
-| Startup Policy | 4/4 | 4/4 |
-| Comparison | 2/2 | 1/2 |
-| Out of scope | 4/4 | 4/4 |
-| **Total** | **20/20** | **19/20 (95%)** |
+`scripts/profile-agent.ts` runs one question on the live path and prints the time of every step, so a slow part is visible without guessing.
 
-The single miss (`compare-audience`) aborted with `Gemini is momentarily overloaded` after three retries: an availability failure, not a retrieval or citation failure. Earlier runs scored 18/20 and 19/20 with different cases hit for the same reason.
+Run on 2026-12-10 against the seeded demo corpus on the Gemini free tier, before and after the latency work. Times are end-to-end per question, measured by the harness (the gap between cases is not counted).
+
+| | Pass rate | Median | Mean | Slowest |
+| --- | --- | --- | --- | --- |
+| Before (JSON answer + per-claim check) | 19/20 (95%) | 8.3s | 11.2s | 38.6s |
+| After (streamed answer + one batched check) | **20/20 (100%)** | **7.2s** | **7.1s** | **16.5s** |
+
+| Category | Expected | Before | After |
+| --- | --- | --- | --- |
+| Seed Fund | 6/6 | 6/6 | 6/6 |
+| Innovation Grant | 4/4 | 4/4 | 4/4 |
+| Startup Policy | 4/4 | 3/4 | 4/4 |
+| Comparison | 2/2 | 2/2 | 2/2 |
+| Out of scope | 4/4 | 4/4 | 4/4 |
+
+Where the time went, measured on the live path before the change: plan 0.6s, retrieve 0.7–1.1s, draft 8.3s, claim check 1.6s, and one 43.5s question where the draft took 15.5s and the check took 21.4s. The draft dominated because it returned a JSON object that repeated every sentence in a `claims[]` array, and the check grew with each claim's full excerpt.
+
+What changed: a single-part question skips the plan call; the answer streams as plain text (no duplicated claim list); claims are read from the cited sentences in that text; the claim check is one batched call with the full cited chunk; the retrieved context is 8 passages of 1,300 characters; and the scratch steps use `gemini-2.5-flash-lite` when its quota allows. Two misses in earlier after-runs were upstream `503`/`429` errors and a verifier fed a 700-character excerpt; the excerpt is now the full chunk, and the final run scored 20/20 with verification active on every case.
+
+> **Free-tier note:** `gemini-2.5-flash-lite` allows 20 requests per day on the free tier, so verification stays on `gemini-2.5-flash`. Routing the check to lite would switch the guarantee off after 20 questions. Lite is used only for rewrite and plan, which fall back to a single query when it is unavailable.
 
 ---
 
@@ -273,7 +289,7 @@ tests/                   vitest suites
 - **Scanned PDFs are not OCR'd.** They are detected and flagged; their pages are excluded from search.
 - **Single workspace.** No auth or per-user isolation yet (see RLS notes in the migration).
 - **In-memory rate limiting** resets on redeploy and is per-instance; use Redis/Upstash for real traffic.
-- **Free-tier latency.** A typical question makes 3–4 Gemini calls (rewrite, plan, answer, verify). Long documents and long conversations cost more time. `429`/`5xx` responses are retried twice with backoff; if they still fail the request returns an error rather than a fake "not found" refusal.
+- **Free-tier latency.** A typical first question makes 2 Gemini calls (streamed answer, claim check), plus one rewrite for a follow-up and one plan call for a compound question. `429`/`5xx` responses are retried twice with backoff; a model whose daily quota is gone fails fast. If a call still fails, the request returns an error rather than a fake "not found" refusal.
 - **Verification is model-based**, not a formal entailment check. It catches most unsupported sentences but is not a proof.
 - **Deleting a document** keeps old answers' text/citations; the page viewer no longer opens for that document.
 - **Embedding dimension is fixed at 768** in the migration. Changing `EMBEDDING_DIM` requires a matching `vector(n)` change and a re-index.

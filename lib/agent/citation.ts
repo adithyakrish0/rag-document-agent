@@ -96,7 +96,8 @@ export function stripUnresolvedCitations(
   return { text: output.replace(/[ \t]{2,}/g, ' ').trim(), removed };
 }
 
-const SENTENCE_SPLIT = /(?<=[.!?])\s+(?=[A-Z0-9"'“(\[])/;
+// The lookbehind stops "p. 2" inside a citation from ending a sentence.
+const SENTENCE_SPLIT = /(?<=[.!?])(?<![pP]\.)\s+(?=[A-Z0-9"'“(\[])/;
 
 function contentTokens(value: string): Set<string> {
   return new Set(
@@ -145,6 +146,68 @@ export function removeClaimSentence(
   if (bestIndex === -1 || bestScore < 0.55) return { answer, removed: false };
   const remaining = sentences.filter((_, index) => index !== bestIndex);
   return { answer: normalizeWhitespace(remaining.join(' ')), removed: true };
+}
+
+/**
+ * Rewrites "[Doc, p. 1, p. 2]" into "[Doc, p. 1] [Doc, p. 2]" so every
+ * marker can be resolved, counted and shown as its own page tag.
+ */
+export function expandMultiPageCitations(text: string): string {
+  const multi = /\[\s*([^\[\]\n]{2,160}?)\s*,\s*((?:(?:p\.?|pp\.?|page)\s*\d{1,4}\s*,?\s*){2,})\]/gi;
+  return text.replace(multi, (match, doc: string, pages: string) => {
+    const numbers = [...pages.matchAll(/(?:p\.?|pp\.?|page)\s*(\d{1,4})/gi)].map((item) => item[1]);
+    if (numbers.length < 2) return match;
+    return numbers.map((page) => formatCitation(doc.trim(), Number.parseInt(page ?? '0', 10))).join(' ');
+  });
+}
+
+/**
+ * Reads claims from the answer itself: every sentence that carries a resolved
+ * citation is a claim, and its cited chunks are the evidence it must survive.
+ * Sentences with no citation are not claims; the pipeline deletes them.
+ */
+export function claimsFromAnswer(
+  answer: string,
+  sources: SourceChunk[],
+): Array<{ text: string; sourceIds: string[] }> {
+  const labelByChunk = new Map<number, string>();
+  sources.forEach((source, index) => labelByChunk.set(source.chunkId, `S${index + 1}`));
+
+  const claims: Array<{ text: string; sourceIds: string[] }> = [];
+  for (const sentence of answer.split(SENTENCE_SPLIT)) {
+    const text = sentence.trim();
+    if (text.length < 8) continue;
+    const sourceIds = new Set<string>();
+    for (const citation of parseCitations(text)) {
+      const source = resolveCitation(citation, sources);
+      const label = source ? labelByChunk.get(source.chunkId) : undefined;
+      if (label) sourceIds.add(label);
+    }
+    if (sourceIds.size === 0) continue;
+    claims.push({ text, sourceIds: [...sourceIds] });
+  }
+  return claims;
+}
+
+/**
+ * Deletes factual sentences that carry no citation, so nothing reaches the UI
+ * on trust alone. Short lines (headings, "Steps:") are kept.
+ */
+export function stripUncitedSentences(answer: string): { text: string; removed: number } {
+  let removed = 0;
+  const kept: string[] = [];
+  for (const sentence of answer.split(SENTENCE_SPLIT)) {
+    const text = sentence.trim();
+    if (!text) continue;
+    const hasCitation = parseCitations(text).length > 0;
+    const isHeading = text.length < 30 || text.endsWith(':') || /^[-*•]\s*$/.test(text);
+    if (hasCitation || isHeading) {
+      kept.push(text);
+    } else {
+      removed += 1;
+    }
+  }
+  return { text: normalizeWhitespace(kept.join(' ')), removed };
 }
 
 /** Builds the citation list the UI renders and links to the PDF panel. */

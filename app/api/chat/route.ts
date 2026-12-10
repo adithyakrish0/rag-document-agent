@@ -29,29 +29,6 @@ const bodySchema = z.object({
   documentIds: z.array(z.string().uuid()).max(25).optional(),
 });
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-/** Splits the verified answer into small word groups for a live-typing effect. */
-function chunks(text: string): string[] {
-  const words = text.split(/(\s+)/).filter((part) => part.length > 0);
-  const out: string[] = [];
-  let buffer = '';
-  let wordCount = 0;
-  for (const word of words) {
-    buffer += word;
-    if (!/^\s+$/.test(word)) wordCount += 1;
-    if (wordCount >= 4) {
-      out.push(buffer);
-      buffer = '';
-      wordCount = 0;
-    }
-  }
-  if (buffer) out.push(buffer);
-  return out;
-}
-
 export async function POST(request: Request): Promise<Response> {
   const limit = rateLimit(clientKey(request, 'chat'), env.rateLimitPerMinute);
   if (!limit.ok) {
@@ -139,6 +116,8 @@ export async function POST(request: Request): Promise<Response> {
             send({ type: 'trace', step: event.step });
           } else if (event.type === 'sources') {
             send({ type: 'sources', sources: event.sources });
+          } else if (event.type === 'delta') {
+            send({ type: 'delta', text: event.text });
           } else if (event.type === 'final') {
             const payload = event.payload;
             const message = await appendMessage({
@@ -153,11 +132,6 @@ export async function POST(request: Request): Promise<Response> {
               warnings: payload.warnings,
               isRefusal: payload.isRefusal,
             });
-
-            for (const piece of chunks(payload.answer)) {
-              send({ type: 'delta', text: piece });
-              await sleep(14);
-            }
 
             const updated = await getConversation(conversation.id, workspaceId);
             send({ type: 'final', message, conversation: updated });

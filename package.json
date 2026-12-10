@@ -13,7 +13,8 @@
     "postinstall": "node scripts/prepare-pdfjs.mjs",
     "demo:pdfs": "tsx scripts/make-demo-pdfs.ts",
     "seed:demo": "tsx scripts/seed-demo.ts",
-    "eval": "tsx scripts/eval.ts"
+    "eval": "tsx scripts/eval.ts",
+    "profile": "tsx scripts/profile-agent.ts"
   },
   "dependencies": {
     "@radix-ui/react-collapsible": "^1.1.1",

@@ -28,6 +28,19 @@ export function formatRelativeTime(iso: string): string {
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
+/**
+ * Display name for a document: drops the "Demo Summary" suffix and stray
+ * underscore separators, so "KSUM Seed Fund _ Demo Summary" reads as
+ * "KSUM Seed Fund" everywhere, including citations.
+ */
+export function displayName(name: string): string {
+  return name
+    .replace(/[\s_—–-]*\(?demo\s+summary\)?\s*$/i, '')
+    .replace(/[\s_]+/g, ' ')
+    .replace(/\s*[—–]\s*/g, ' — ')
+    .trim();
+}
+
 export function normalizeWhitespace(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }

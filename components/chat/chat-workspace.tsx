@@ -153,7 +153,7 @@ function MessageBlock({
 function KnowledgeList({ documents }: { documents: DocumentRecord[] }) {
   const pages = documents.reduce((sum, document) => sum + document.pageCount, 0);
   return (
-    <section className="mt-9">
+    <section className="mt-6">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-[10.5px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
           What it has read
@@ -164,10 +164,10 @@ function KnowledgeList({ documents }: { documents: DocumentRecord[] }) {
         </span>
       </div>
       <ul className="mt-2 border-t border-border/70">
-        {documents.slice(0, 6).map((document) => (
+        {documents.slice(0, 4).map((document) => (
           <li
             key={document.id}
-            className="flex items-baseline gap-3 border-b border-border/70 py-2.5"
+            className="flex items-baseline gap-3 border-b border-border/70 py-2"
           >
             <FileText className="size-3.5 shrink-0 translate-y-0.5 text-muted-foreground" aria-hidden />
             <span className="min-w-0 flex-1 truncate text-[14px] text-foreground">{document.name}</span>
@@ -529,7 +529,7 @@ export function ChatWorkspace({
       </header>
 
       <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-[48rem] px-5 pb-10 pt-8 sm:px-8 sm:pt-12">
+        <div className="mx-auto w-full max-w-[48rem] px-5 pb-10 pt-7 sm:px-8 sm:pt-9">
           {setupRequired ? (
             <div className="mb-6">
               <SetupNotice missing={missing} />
@@ -547,10 +547,10 @@ export function ChatWorkspace({
               <p className="text-[10.5px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
                 Kerala startup grants
               </p>
-              <h2 className="mt-3 max-w-[34rem] font-display text-[30px] leading-[1.15] text-foreground sm:text-[36px]">
+              <h2 className="mt-2.5 max-w-[34rem] font-display text-[27px] leading-[1.15] text-foreground sm:text-[32px]">
                 A policy assistant for Kerala startup grant documents.
               </h2>
-              <p className="mt-4 max-w-[36rem] text-[16px] leading-7 text-muted-foreground">
+              <p className="mt-3 max-w-[36rem] text-[16px] leading-7 text-muted-foreground">
                 Ask about eligibility, amounts or process. The answer comes from the pages below, and
                 each claim carries the page number it was taken from.
               </p>
@@ -583,7 +583,7 @@ export function ChatWorkspace({
                 <KnowledgeList documents={readyDocuments} />
               )}
 
-              <section className="mt-9">
+              <section className="mt-7">
                 <h2 className="text-[10.5px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
                   Try one
                 </h2>
@@ -604,7 +604,7 @@ export function ChatWorkspace({
                           type="button"
                           disabled={setupRequired || busy || autoSeeding}
                           onClick={() => void send(suggestion.question)}
-                          className="group flex w-full items-start gap-4 py-3 text-left transition-colors hover:text-primary disabled:cursor-not-allowed disabled:opacity-60"
+                          className="group flex w-full items-start gap-4 py-2.5 text-left transition-colors hover:text-primary disabled:cursor-not-allowed disabled:opacity-60"
                         >
                           <span className="text-[15px] leading-6">{suggestion.question}</span>
                           <ArrowUpRight
@@ -632,7 +632,10 @@ export function ChatWorkspace({
               {stream ? (
                 <article className="animate-fade-up">
                   {stream.text ? (
-                    <p className="whitespace-pre-wrap text-[16.5px] leading-[1.8]">{stream.text}</p>
+                    <AnswerContent
+                      text={stream.text}
+                      onCitation={(documentName, page) => openCitation(stream.sources, documentName, page)}
+                    />
                   ) : (
                     <p className="flex items-center gap-2 text-[13.5px] text-muted-foreground">
                       <Loader2 className="size-3.5 animate-spin" />

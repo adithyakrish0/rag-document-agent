@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildCitations,
+  claimsFromAnswer,
+  expandMultiPageCitations,
   formatCitation,
   namesMatch,
   parseCitations,
   removeClaimSentence,
   resolveCitation,
+  stripUncitedSentences,
   stripUnresolvedCitations,
 } from '@/lib/agent/citation';
 import type { SourceChunk } from '@/lib/types';
@@ -51,6 +54,18 @@ describe('parseCitations', () => {
   });
 });
 
+describe('expandMultiPageCitations', () => {
+  it('splits one multi-page tag into one tag per page', () => {
+    expect(expandMultiPageCitations('Fact [Grant, p. 1, p. 2].')).toBe(
+      'Fact [Grant, p. 1] [Grant, p. 2].',
+    );
+  });
+
+  it('leaves a single-page tag alone', () => {
+    expect(expandMultiPageCitations('Fact [Grant, p. 2].')).toBe('Fact [Grant, p. 2].');
+  });
+});
+
 describe('resolveCitation', () => {
   it('matches a shortened or re-cased document name', () => {
     const match = resolveCitation({ docName: 'ksum seed fund demo summary', page: 3 }, [source()]);
@@ -89,6 +104,35 @@ describe('removeClaimSentence', () => {
   it('reports when the claim cannot be located in the answer', () => {
     const result = removeClaimSentence('A short answer about funding.', 'Completely unrelated statement about taxes.');
     expect(result.removed).toBe(false);
+  });
+});
+
+describe('claimsFromAnswer', () => {
+  it('keeps a citation intact at "p. 3" and maps it to its source', () => {
+    const answer =
+      'The maximum grant is ₹25 lakh, released in three tranches [KSUM Seed Fund — Demo Summary, p. 3].';
+    const claims = claimsFromAnswer(answer, [source()]);
+    expect(claims).toHaveLength(1);
+    expect(claims[0]?.sourceIds).toEqual(['S1']);
+  });
+
+  it('ignores a sentence whose citation does not resolve', () => {
+    expect(claimsFromAnswer('DWARF planets number five [Ghost Doc, p. 9].', [source()])).toHaveLength(0);
+  });
+});
+
+describe('stripUncitedSentences', () => {
+  it('removes a factual sentence with no citation and keeps the cited one', () => {
+    const result = stripUncitedSentences(
+      'The maximum grant is ₹25 lakh [KSUM Seed Fund — Demo Summary, p. 3]. Startups must also be registered in Kerala.',
+    );
+    expect(result.removed).toBe(1);
+    expect(result.text).toContain('25 lakh');
+    expect(result.text).not.toContain('registered in Kerala');
+  });
+
+  it('leaves a heading alone', () => {
+    expect(stripUncitedSentences('Eligibility').removed).toBe(0);
   });
 });
 

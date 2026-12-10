@@ -31,13 +31,11 @@ function inline(
           key={`${keyPrefix}-c-${index}`}
           type="button"
           onClick={() => onCitation(documentName, page)}
-          className="mx-0.5 inline-flex items-baseline gap-1 rounded border border-border bg-secondary/70 px-1.5 py-[1px] align-baseline text-[12px] font-medium leading-5 tabular-nums text-foreground transition-colors hover:border-primary/60 hover:bg-primary-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="mx-0.5 inline-flex items-baseline gap-1 whitespace-nowrap rounded border border-border bg-secondary/70 px-1.5 py-[1px] align-baseline text-[12px] font-medium leading-5 tabular-nums text-foreground transition-colors hover:border-primary/60 hover:bg-primary-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
           title={`Open ${documentName}, page ${page}`}
         >
-          <span className="max-w-[9rem] truncate text-[11.5px] font-normal text-muted-foreground">
-            {documentName.length > 26 ? `${documentName.slice(0, 25)}…` : documentName}
-          </span>
-          <span className="text-primary">p. {page}</span>
+          <span className="text-[11.5px] font-normal text-muted-foreground">{documentName}</span>
+          <span className="text-primary">· p. {page}</span>
         </button>,
       );
     }

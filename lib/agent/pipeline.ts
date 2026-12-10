@@ -1,6 +1,13 @@
-import { draftAnswer } from '@/lib/agent/answer';
-import { buildCitations, removeClaimSentence, stripUnresolvedCitations } from '@/lib/agent/citation';
-import { planQuery } from '@/lib/agent/plan';
+import { answerStream } from '@/lib/agent/answer';
+import {
+  buildCitations,
+  claimsFromAnswer,
+  expandMultiPageCitations,
+  removeClaimSentence,
+  stripUncitedSentences,
+  stripUnresolvedCitations,
+} from '@/lib/agent/citation';
+import { looksComplex, planQuery } from '@/lib/agent/plan';
 import { rerankChunks } from '@/lib/agent/rerank';
 import { retrieveForQueries } from '@/lib/agent/retrieve';
 import { rewriteQuery } from '@/lib/agent/rewrite';
@@ -37,7 +44,9 @@ export type AgentEvent =
   | { type: 'delta'; text: string }
   | { type: 'final'; payload: AssistantPayload };
 
+/** Shorter passages keep the prompt small; 8 kept pages keep citations coverable. */
 const MAX_SOURCES = 8;
+const PER_QUERY = 12;
 
 function trace(
   step: TraceStep['step'],
@@ -47,10 +56,6 @@ function trace(
   ms?: number,
 ): TraceStep {
   return { step, label, status, ...(detail ? { detail } : {}), ...(ms === undefined ? {} : { ms }) };
-}
-
-function emptyQuery(question: string): AgentQuery {
-  return { standalone: question, subQuestions: [question], rewritten: false };
 }
 
 function refusal(options: {
@@ -79,9 +84,10 @@ function refusal(options: {
 }
 
 /**
- * The full agent: memory → rewrite → plan → hybrid retrieve → rerank → answer →
- * verify. Emits the trace and sources live so the UI can show the reasoning as
- * it happens; the caller streams the final answer text.
+ * The full agent: memory → rewrite → plan (only for compound questions) →
+ * hybrid retrieve → rerank → streamed answer → claim check. The answer text is
+ * emitted as Gemini writes it; verification runs right after the last token and
+ * removes any sentence its own cited page does not support.
  */
 export async function* runAgent(input: AgentInput): AsyncGenerator<AgentEvent, void, void> {
   const startedAt = Date.now();
@@ -112,7 +118,7 @@ export async function* runAgent(input: AgentInput): AsyncGenerator<AgentEvent, v
     yield emit(trace('memory', 'Recalled context', 'skipped', 'Memory unavailable'));
   }
 
-  // 2. Standalone question.
+  // 2. Standalone question (only follow-ups need a rewrite).
   const rewriteStart = Date.now();
   let standalone = question;
   let rewritten = false;
@@ -141,31 +147,31 @@ export async function* runAgent(input: AgentInput): AsyncGenerator<AgentEvent, v
     yield emit(trace('rewrite', 'Understood the follow-up', 'skipped', 'First question in this chat'));
   }
 
-  // 3. Plan sub-questions.
+  // 3. Plan sub-questions, only when the question is genuinely compound. A
+  // single-part question goes straight to retrieval with no model call at all.
   const planStart = Date.now();
-  let names: string[] = [];
-  try {
-    names = await documentNames(input.workspaceIds);
-  } catch {
-    names = [];
-  }
   let subQuestions = [standalone];
-  try {
-    const plan = await planQuery({ standalone, history: input.history, documentNames: names });
-    subQuestions = plan.subQuestions.length > 0 ? plan.subQuestions : [standalone];
-    yield emit(
-      trace(
-        'plan',
-        'Planned the search',
-        'done',
-        subQuestions.length === 1
-          ? '1 search query'
-          : `${subQuestions.length} sub-questions: ${subQuestions.map((item) => `“${item}”`).join(', ')}`,
-        Date.now() - planStart,
-      ),
-    );
-  } catch {
-    yield emit(trace('plan', 'Planned the search', 'skipped', 'Single query'));
+  if (!looksComplex(standalone)) {
+    yield emit(trace('plan', 'Planned the search', 'skipped', 'Single question: one search'));
+  } else {
+    try {
+      const names = await documentNames(input.workspaceIds).catch(() => []);
+      const plan = await planQuery({ standalone, history: input.history, documentNames: names });
+      subQuestions = plan.subQuestions.length > 0 ? plan.subQuestions : [standalone];
+      yield emit(
+        trace(
+          'plan',
+          'Planned the search',
+          'done',
+          subQuestions.length === 1
+            ? '1 search query'
+            : `${subQuestions.length} sub-questions: ${subQuestions.map((item) => `“${item}”`).join(', ')}`,
+          Date.now() - planStart,
+        ),
+      );
+    } catch {
+      yield emit(trace('plan', 'Planned the search', 'skipped', 'Single query'));
+    }
   }
 
   const query: AgentQuery = { standalone, subQuestions, rewritten };
@@ -177,7 +183,7 @@ export async function* runAgent(input: AgentInput): AsyncGenerator<AgentEvent, v
     retrieved = await retrieveForQueries(subQuestions, {
       workspaces: input.workspaceIds,
       documentIds: input.documentIds,
-      perQuery: 12,
+      perQuery: PER_QUERY,
     });
   } catch (error) {
     warnings.push('Retrieval failed — no documents could be searched.');
@@ -224,17 +230,42 @@ export async function* runAgent(input: AgentInput): AsyncGenerator<AgentEvent, v
 
   yield { type: 'sources', sources };
 
-  // 6. Draft the answer from the retrieved chunks only.
+  // 6. Draft the answer from the retrieved chunks only, streaming text out.
   const answerStart = Date.now();
-  let draft;
+  let draft = '';
+  let gateHeld = '';
+  let gateOpen = false;
+
   try {
-    draft = await draftAnswer({
+    const stream = answerStream({
       question: standalone,
       subQuestions,
       sources,
       memories: memoriesUsed,
       summary: input.summary,
     });
+
+    for (;;) {
+      const next = await stream.next();
+      if (next.done) {
+        draft = typeof next.value === 'string' ? next.value : draft;
+        break;
+      }
+      const delta = next.value;
+      if (gateOpen) {
+        yield { type: 'delta', text: delta };
+        continue;
+      }
+      // Hold the first characters until we know the model is not refusing, so a
+      // refusal never appears as a partial answer first.
+      gateHeld += delta;
+      const probe = gateHeld.trimStart();
+      if (probe.length <= REFUSAL_ANSWER.length && REFUSAL_ANSWER.startsWith(probe)) continue;
+      gateOpen = true;
+      const opening = gateHeld.replace(/^\s+/, '');
+      gateHeld = '';
+      if (opening) yield { type: 'delta', text: opening };
+    }
   } catch (error) {
     // An upstream/model failure is not the same thing as "the documents do not
     // contain this". Refusing here would be dishonest, so surface the error.
@@ -247,35 +278,66 @@ export async function* runAgent(input: AgentInput): AsyncGenerator<AgentEvent, v
     );
   }
 
+  let answer = expandMultiPageCitations(draft.trim());
+  const saysNotFound = /^not found in the uploaded documents\.?/i.test(answer);
+  const citedInDraft = answer.match(/\[\s*[^[\]\n]{2,160}?,\s*(?:p\.?|pp\.?|page)\s*\d{1,4}\s*\]/gi);
+
   yield emit(
     trace(
       'answer',
       'Drafted the answer',
-      draft.found ? 'done' : 'skipped',
-      draft.found
-        ? `${draft.claims.length} claim${draft.claims.length === 1 ? '' : 's'} with citations`
-        : 'The passages do not answer the question',
+      saysNotFound || !citedInDraft ? 'skipped' : 'done',
+      saysNotFound
+        ? 'The passages do not answer the question'
+        : citedInDraft
+          ? `${citedInDraft.length} citation${citedInDraft.length === 1 ? '' : 's'} in the draft`
+          : 'The draft carried no citation',
       Date.now() - answerStart,
     ),
   );
 
-  if (!draft.found) {
+  if (saysNotFound || !citedInDraft) {
+    if (!saysNotFound) {
+      warnings.push('The draft answer carried no citation, so it was withheld.');
+    }
     yield { type: 'final', payload: refusal({ query, sources, trace: steps, memoriesUsed, warnings }) };
     return;
   }
 
-  // 7. Verification pass. Every claim is re-checked against its own sources.
-  const verifyStart = Date.now();
-  let answer = draft.answer.trim();
-  const claims: Claim[] = draft.claims.map((claim) => ({
+  // 7. Keep only citations that map to a retrieved passage, then delete any
+  // factual sentence that has no citation left.
+  const stripped = stripUnresolvedCitations(answer, sources);
+  answer = stripped.text;
+  if (stripped.removed > 0) {
+    warnings.push(`${stripped.removed} citation${stripped.removed === 1 ? '' : 's'} could not be matched to a retrieved passage and were removed.`);
+  }
+
+  const uncited = stripUncitedSentences(answer);
+  answer = uncited.text;
+  if (uncited.removed > 0) {
+    warnings.push(`${uncited.removed} sentence${uncited.removed === 1 ? '' : 's'} without a citation were removed.`);
+  }
+
+  // 8. Every cited sentence is a claim, checked in ONE batched call against
+  // only its own cited page. Unsupported sentences are removed.
+  const claimData = claimsFromAnswer(answer, sources);
+  const claims: Claim[] = claimData.map((claim) => ({
     text: claim.text,
     sourceIds: claim.sourceIds,
     supported: true,
     citationLabels: [],
   }));
 
+  const hasCitations = /\[\s*[^[\]\n]{2,160}?,\s*(?:p\.?|pp\.?|page)\s*\d{1,4}\s*\]/i.test(answer);
+  if (claims.length === 0 || !hasCitations) {
+    warnings.push('The draft answer could not be tied to the source passages, so it was withheld.');
+    yield { type: 'final', payload: refusal({ query, sources, trace: steps, memoriesUsed, warnings }) };
+    return;
+  }
+
+  const verifyStart = Date.now();
   try {
-    const verdicts = await verifyClaims({ claims: draft.claims, sources });
+    const verdicts = await verifyClaims({ claims: claimData, sources });
     let removed = 0;
     claims.forEach((claim, index) => {
       const verdict = verdicts[index];
@@ -306,17 +368,12 @@ export async function* runAgent(input: AgentInput): AsyncGenerator<AgentEvent, v
     yield emit(trace('verify', 'Verified every claim', 'error', 'Verifier unavailable — answer shown with a warning'));
   }
 
-  // 8. Drop citation markers that do not map to a retrieved passage.
-  const stripped = stripUnresolvedCitations(answer, sources);
-  answer = stripped.text;
-  if (stripped.removed > 0) {
-    warnings.push(`${stripped.removed} citation${stripped.removed === 1 ? '' : 's'} could not be matched to a retrieved passage and were removed.`);
-  }
-
+  // 9. Any unsupported claim whose sentence could not be located means the
+  // answer no longer matches its claims, so it is withheld rather than trusted.
   const supportedClaims = claims.filter((claim) => claim.supported);
-  const hasCitations = /\[\s*[^\[\]\n]{2,160}?,\s*(?:p\.?|pp\.?|page)\s*\d{1,4}\s*\]/i.test(answer);
+  const finalHasCitations = /\[\s*[^[\]\n]{2,160}?,\s*(?:p\.?|pp\.?|page)\s*\d{1,4}\s*\]/i.test(answer);
 
-  if (answer.length < 8 || supportedClaims.length === 0 || !hasCitations) {
+  if (answer.length < 8 || supportedClaims.length === 0 || !finalHasCitations) {
     warnings.push('The draft answer could not be tied to the source passages, so it was withheld.');
     yield { type: 'final', payload: refusal({ query, sources, trace: steps, memoriesUsed, warnings }) };
     return;

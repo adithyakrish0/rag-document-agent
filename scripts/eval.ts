@@ -278,6 +278,13 @@ async function main(): Promise<void> {
         ms: Date.now() - started,
       });
     }
+    // Small gap between cases: the free tier allows only a few requests per
+    // minute, and a 429 mid-eval would fail a case for the wrong reason.
+    const gapMs = Number.parseInt(process.env.EVAL_GAP_MS ?? '2500', 10);
+    if (Number.isFinite(gapMs) && gapMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, gapMs));
+    }
+
     const row = rows[rows.length - 1];
     console.log(
       `${row?.pass ? 'PASS' : 'FAIL'}  ${String(row?.id).padEnd(22)} ${truncate(row?.question ?? '', 62)}  ${row?.note ?? ''}`,

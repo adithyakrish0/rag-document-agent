@@ -19,6 +19,13 @@ const verdictSchema = z.object({
 
 export type ClaimVerdict = { supported: boolean; reason: string };
 
+/**
+ * The claim check stays on the answer model on purpose: the free
+ * `flash-lite` tier allows only 20 requests per day, so routing verification
+ * there would quietly turn it off after 20 questions. One batched call on the
+ * main model keeps the guarantee and still finishes in a few seconds.
+ */
+
 const responseSchema = {
   type: 'OBJECT',
   properties: {
@@ -39,8 +46,9 @@ const responseSchema = {
 };
 
 /**
- * Second pass: each claim is re-checked against ONLY its cited chunk(s).
- * Returns a verdict for every claim (default: unsupported when missing).
+ * Second pass: each claim is re-checked against ONLY its cited chunk(s), in a
+ * single batched call on the fast model. Returns a verdict for every claim
+ * (default: unsupported when missing).
  */
 export async function verifyClaims(input: {
   claims: Array<{ text: string; sourceIds: string[] }>;
@@ -51,7 +59,7 @@ export async function verifyClaims(input: {
   const indexed = new Map<string, SourceChunk>();
   input.sources.forEach((source, index) => indexed.set(`S${index + 1}`, source));
 
-  const payload = input.claims.map((claim, id) => {
+  const payload = input.claims.slice(0, 12).map((claim, id) => {
     const chunks = claim.sourceIds
       .map((sourceId) => indexed.get(sourceId.toUpperCase()))
       .filter((source): source is SourceChunk => Boolean(source));
@@ -61,7 +69,9 @@ export async function verifyClaims(input: {
       excerpt:
         chunks.length > 0
           ? chunks
-              .map((chunk) => `[${chunk.documentName}, p. ${chunk.page}] ${truncate(chunk.content, 1400)}`)
+              // The full chunk: a shortened excerpt makes a true claim look
+              // unsupported when the detail sits further down the passage.
+              .map((chunk) => `[${chunk.documentName}, p. ${chunk.page}] ${truncate(chunk.content, 1800)}`)
               .join('\n---\n')
           : '(no citation attached)',
     };
@@ -73,7 +83,7 @@ export async function verifyClaims(input: {
     schema: responseSchema,
     validate: (value) => verdictSchema.parse(value),
     temperature: 0,
-    maxOutputTokens: 1200,
+    maxOutputTokens: 700,
     label: 'verify',
   });
 

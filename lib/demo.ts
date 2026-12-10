@@ -5,6 +5,7 @@ import { ingestPdf } from '@/lib/ingest/ingest';
 import { listDocuments } from '@/lib/documents';
 import { getAdminClient } from '@/lib/supabase/admin';
 import { hasGemini, hasSupabase } from '@/lib/env';
+import { displayName } from '@/lib/utils';
 import { DEMO_WORKSPACE } from '@/lib/workspaces';
 
 /**
@@ -67,7 +68,7 @@ export async function demoStatus(): Promise<DemoStatus> {
     seeded: demoDocs.length >= DEMO_DOCUMENTS.length,
     documentCount: demoDocs.length,
     missing: DEMO_DOCUMENTS.filter(
-      (entry) => !demoDocs.some((document) => document.name === entry.name),
+      (entry) => !demoDocs.some((document) => displayName(document.name) === displayName(entry.name)),
     ).map((entry) => entry.file),
   };
 }

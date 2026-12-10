@@ -5,6 +5,7 @@ import { buildSuggestionsPrompt } from '@/lib/agent/prompts';
 import { getAdminClient } from '@/lib/supabase/admin';
 import { DEMO_QUESTIONS } from '@/lib/demo';
 import type { Suggestion } from '@/lib/types';
+import { displayName } from '@/lib/utils';
 
 const CACHE_TTL_MS = 10 * 60 * 1000;
 /** One Gemini call per distinct set of visible workspaces. */
@@ -63,7 +64,7 @@ export async function getSuggestions(
       .in('status', ['ready', 'needs_review'])
       .limit(8);
 
-    const names = (documents ?? []).map((row) => row.name);
+    const names = (documents ?? []).map((row) => displayName(row.name));
     if (names.length === 0) return { suggestions: fallback(), generated: false };
 
     const { data: chunks } = await supabase

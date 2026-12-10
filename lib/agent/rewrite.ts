@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { env } from '@/lib/env';
 import { generateJson } from '@/lib/gemini';
 import { SYSTEM_PROMPT, buildRewritePrompt } from '@/lib/agent/prompts';
 import type { ChatTurn } from '@/lib/types';
@@ -34,6 +35,7 @@ export async function rewriteQuery(input: {
     validate: (value) => rewriteSchema.parse(value),
     temperature: 0.1,
     maxOutputTokens: 256,
+    model: env.fastModel,
     label: 'rewrite',
   });
 

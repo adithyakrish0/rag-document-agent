@@ -3,6 +3,7 @@ import { AppError } from '@/lib/errors';
 import { getAdminClient } from '@/lib/supabase/admin';
 import type { DocumentOverviewRow } from '@/lib/supabase/types';
 import type { DocumentRecord, DocumentStatus } from '@/lib/types';
+import { displayName } from '@/lib/utils';
 import { DEMO_WORKSPACE } from '@/lib/workspaces';
 
 const STATUSES: DocumentStatus[] = ['processing', 'ready', 'needs_review', 'failed'];
@@ -14,7 +15,7 @@ function mapStatus(value: string): DocumentStatus {
 export function mapDocument(row: DocumentOverviewRow): DocumentRecord {
   return {
     id: row.id,
-    name: row.name,
+    name: displayName(row.name),
     pageCount: row.page_count,
     readablePageCount: row.readable_page_count,
     emptyPages: row.empty_pages ?? [],
@@ -105,7 +106,7 @@ export async function documentNames(workspaceIds: string[]): Promise<string[]> {
     .order('created_at', { ascending: true })
     .limit(100);
   if (error) throw new AppError(`Could not list document names: ${error.message}`, 500);
-  return (data ?? []).map((row) => row.name);
+  return (data ?? []).map((row) => displayName(row.name));
 }
 
 export async function readyDocumentIds(workspaceIds: string[]): Promise<string[]> {

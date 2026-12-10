@@ -3,6 +3,7 @@ import { AppError } from '@/lib/errors';
 import { getAdminClient } from '@/lib/supabase/admin';
 import type { HybridSearchRow } from '@/lib/supabase/types';
 import type { SourceChunk } from '@/lib/types';
+import { displayName } from '@/lib/utils';
 
 export type RetrieveOptions = {
   /** Workspaces this request may search: the demo corpus plus the visitor's own. */
@@ -14,7 +15,7 @@ export type RetrieveOptions = {
   keywordHints?: string[];
 };
 
-const DEFAULT_PER_QUERY = 12;
+const DEFAULT_PER_QUERY = 8;
 
 function cleanFilter(documentIds: string[] | undefined): string[] | null {
   if (!documentIds || documentIds.length === 0) return null;
@@ -26,7 +27,7 @@ function mapRow(row: HybridSearchRow): SourceChunk {
   return {
     chunkId: row.chunk_id,
     documentId: row.document_id,
-    documentName: row.document_name,
+    documentName: displayName(row.document_name),
     page: row.page,
     chunkIndex: row.chunk_index,
     content: row.content,
