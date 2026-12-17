@@ -183,7 +183,10 @@ function KnowledgeList({ documents }: { documents: DocumentRecord[] }) {
         ))}
       </ul>
       <p className="mt-2.5 text-[12.5px] text-muted-foreground">
-        <Link href="/documents" className="underline decoration-border underline-offset-4 hover:decoration-primary">
+        <Link
+          href="/documents"
+          className="inline-flex min-h-11 items-center underline decoration-border underline-offset-4 hover:decoration-primary active:opacity-70"
+        >
           Add a PDF
         </Link>{' '}
         and it is searchable in a minute or two.
@@ -577,7 +580,7 @@ export function ChatWorkspace({
                     </Button>
                     <Link
                       href="/documents"
-                      className="text-[13px] underline decoration-border underline-offset-4 hover:decoration-primary"
+                      className="inline-flex min-h-11 items-center text-[13px] underline decoration-border underline-offset-4 hover:decoration-primary active:opacity-70"
                     >
                       Upload a PDF
                     </Link>

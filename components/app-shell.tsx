@@ -141,9 +141,9 @@ export function AppShell({
         )}
       >
         <div className="flex h-16 items-center gap-2 px-5">
-          <Link href="/" className="group flex min-w-0 items-baseline gap-1.5">
+          <Link href="/" className="group flex min-h-11 min-w-0 items-center gap-1.5">
             <span className="font-display text-[19px] leading-none">Document Agent</span>
-            <span className="mb-0.5 size-1.5 rounded-full bg-primary" aria-hidden />
+            <span className="size-1.5 rounded-full bg-primary" aria-hidden />
           </Link>
           <Button
             variant="ghost"

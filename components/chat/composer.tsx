@@ -193,7 +193,6 @@ export function Composer({
               <Button
                 type="submit"
                 size="icon"
-                className="size-8"
                 disabled={busy || disabled || value.trim().length === 0}
                 aria-label={busy ? 'Working…' : 'Send question'}
                 aria-busy={busy}
