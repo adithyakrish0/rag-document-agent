@@ -183,7 +183,7 @@ export function Composer({
             <div className="ml-auto flex items-center gap-2">
               {busy ? (
                 <span className="flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
-                  <Loader2 className="size-3.5 animate-spin" /> Working
+                  <Loader2 className="size-3.5 animate-spin" /> Working…
                 </span>
               ) : (
                 <span className="hidden text-[11px] tabular-nums text-muted-foreground/80 sm:block">
@@ -195,7 +195,8 @@ export function Composer({
                 size="icon"
                 className="size-8"
                 disabled={busy || disabled || value.trim().length === 0}
-                aria-label="Send question"
+                aria-label={busy ? 'Working…' : 'Send question'}
+                aria-busy={busy}
               >
                 {busy ? <Square className="size-3.5" /> : <ArrowUp />}
               </Button>

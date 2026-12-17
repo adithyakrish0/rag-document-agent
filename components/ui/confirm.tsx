@@ -20,6 +20,7 @@ export function ConfirmDialog({
   confirmLabel = 'Delete',
   onConfirm,
   loading = false,
+  error,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -28,6 +29,8 @@ export function ConfirmDialog({
   confirmLabel?: string;
   onConfirm: () => void | Promise<void>;
   loading?: boolean;
+  /** Failure from the last attempt; the dialog stays open and offers a retry. */
+  error?: string | null;
 }) {
   const [busy, setBusy] = React.useState(false);
 
@@ -35,7 +38,6 @@ export function ConfirmDialog({
     setBusy(true);
     try {
       await onConfirm();
-      onOpenChange(false);
     } finally {
       setBusy(false);
     }
@@ -48,12 +50,20 @@ export function ConfirmDialog({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
+        {error ? (
+          <p
+            role="alert"
+            className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-[12.5px] leading-5 text-destructive"
+          >
+            {error}
+          </p>
+        ) : null}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy || loading}>
             Cancel
           </Button>
-          <Button variant="destructive" onClick={handleConfirm} disabled={busy || loading}>
-            {busy || loading ? 'Working…' : confirmLabel}
+          <Button variant="destructive" onClick={handleConfirm} disabled={busy || loading} aria-busy={busy || loading}>
+            {busy || loading ? 'Working…' : error ? 'Try again' : confirmLabel}
           </Button>
         </DialogFooter>
       </DialogContent>

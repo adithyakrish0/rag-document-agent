@@ -32,7 +32,7 @@ export function SourceList({
           <button
             type="button"
             onClick={() => onOpenSource(source)}
-            className="group w-full py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            className="group min-h-11 w-full py-2.5 text-left active:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
           >
             <span className="flex items-baseline gap-2">
               <span className="text-[10.5px] tabular-nums text-muted-foreground">S{index + 1}</span>
@@ -77,7 +77,7 @@ export function EvidencePanel({
         <CollapsibleTrigger asChild>
           <button
             type="button"
-            className="flex w-full items-baseline gap-2 py-1 text-left text-[12px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            className="flex min-h-11 w-full items-center gap-2 py-1 text-left text-[12px] text-muted-foreground transition-colors hover:text-foreground active:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
           >
             <span>Sources</span>
             <span className="text-[11px] tabular-nums opacity-80">{sources.length}</span>
@@ -96,7 +96,7 @@ export function EvidencePanel({
         <CollapsibleTrigger asChild>
           <button
             type="button"
-            className="flex w-full items-baseline gap-2 py-1 text-left text-[12px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            className="flex min-h-11 w-full items-center gap-2 py-1 text-left text-[12px] text-muted-foreground transition-colors hover:text-foreground active:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
           >
             <span>How I answered</span>
             <span className="text-[11px] tabular-nums opacity-80">
@@ -135,7 +135,7 @@ export function EvidencePanel({
 
       {removed.length > 0 ? (
         <details className="mt-2 border-l-2 border-warning/50 pl-3">
-          <summary className="cursor-pointer text-[12px] text-warning">
+          <summary className="flex min-h-11 cursor-pointer items-center text-[12px] text-warning">
             {removed.length} claim{removed.length === 1 ? '' : 's'} removed, because no page supported
             {removed.length === 1 ? ' it' : ' them'}
           </summary>

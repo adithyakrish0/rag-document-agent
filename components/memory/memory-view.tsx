@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Check, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
 import * as React from 'react';
 import { toast } from 'sonner';
 
@@ -8,6 +8,7 @@ import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm';
+import { ErrorNotice } from '@/components/ui/error-notice';
 import {
   Dialog,
   DialogContent,
@@ -80,19 +81,39 @@ export function MemoryView({
   const [editCategory, setEditCategory] = React.useState<Category>('other');
   const [deleting, setDeleting] = React.useState<MemoryItem | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const [refreshing, setRefreshing] = React.useState(false);
+  const [loadError, setLoadError] = React.useState<string | null>(null);
+  const [addError, setAddError] = React.useState<string | null>(null);
+  const [editError, setEditError] = React.useState<string | null>(null);
+  const [deleteError, setDeleteError] = React.useState<string | null>(null);
 
   const load = React.useCallback(async () => {
     try {
       const response = await fetch('/api/memory', { cache: 'no-store' });
-      if (!response.ok) return;
+      if (!response.ok) {
+        const data = (await response.json().catch(() => ({}))) as { error?: string };
+        throw new Error(data.error ?? `Could not load your facts (${response.status}).`);
+      }
       const data = (await response.json()) as { memories: MemoryItem[] };
       setMemories(data.memories);
-    } catch {
-      /* keep the current list */
+      setLoadError(null);
+    } catch (error) {
+      // Keep the current list and show a persistent error with a retry.
+      setLoadError(error instanceof Error ? error.message : 'Could not load your facts.');
     } finally {
       setLoading(false);
     }
   }, []);
+
+  const refresh = React.useCallback(async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      await load();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [load, refreshing]);
 
   React.useEffect(() => {
     if (!setupRequired) void load();
@@ -105,7 +126,9 @@ export function MemoryView({
       toast.error('Write at least a few words.');
       return;
     }
+    if (saving) return;
     setSaving(true);
+    setAddError(null);
     try {
       const response = await fetch('/api/memory', {
         method: 'POST',
@@ -118,15 +141,16 @@ export function MemoryView({
       setDraft('');
       toast.success('Saved. I will use it when it matters.');
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'That was not saved.');
+      setAddError(error instanceof Error ? error.message : 'That was not saved.');
     } finally {
       setSaving(false);
     }
   };
 
   const saveEdit = async (): Promise<void> => {
-    if (!editing) return;
+    if (!editing || busy) return;
     setBusy(true);
+    setEditError(null);
     try {
       const response = await fetch(`/api/memory/${editing.id}`, {
         method: 'PATCH',
@@ -141,15 +165,16 @@ export function MemoryView({
       setEditing(null);
       toast.success('Saved');
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'That change was not saved.');
+      setEditError(error instanceof Error ? error.message : 'That change was not saved.');
     } finally {
       setBusy(false);
     }
   };
 
   const remove = async (): Promise<void> => {
-    if (!deleting) return;
+    if (!deleting || busy) return;
     setBusy(true);
+    setDeleteError(null);
     try {
       const response = await fetch(`/api/memory/${deleting.id}`, { method: 'DELETE' });
       if (!response.ok) {
@@ -158,11 +183,13 @@ export function MemoryView({
       }
       setMemories((previous) => previous.filter((item) => item.id !== deleting.id));
       toast.success('Removed');
+      setDeleteError(null);
+      setDeleting(null);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not delete that.');
+      // Keep the dialog open so the user can try again.
+      setDeleteError(error instanceof Error ? error.message : 'Could not delete that.');
     } finally {
       setBusy(false);
-      setDeleting(null);
     }
   };
 
@@ -211,18 +238,59 @@ export function MemoryView({
                   <span className="ml-auto text-[10.5px] tabular-nums text-muted-foreground">
                     {draft.length}/300
                   </span>
-                  <Button type="submit" size="sm" disabled={saving || draft.trim().length < 3} className="gap-1.5">
-                    <Plus className="size-3.5" /> {saving ? 'Saving…' : 'Add'}
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={saving || draft.trim().length < 3}
+                    aria-busy={saving}
+                    className="gap-1.5"
+                  >
+                    {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
+                    {saving ? 'Working…' : 'Add'}
                   </Button>
                 </div>
               </form>
             )}
+            {addError ? (
+              <ErrorNotice
+                className="mt-3"
+                title="That fact was not saved."
+                message={addError}
+                onRetry={() => void add()}
+                busy={saving}
+                onDismiss={() => setAddError(null)}
+              />
+            ) : null}
           </section>
 
           <section>
-            <h2 className="text-[10.5px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
-              Saved
-            </h2>
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 className="text-[10.5px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
+                Saved
+              </h2>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => void refresh()}
+                disabled={refreshing}
+                aria-busy={refreshing}
+                className="gap-1.5 text-[12px]"
+              >
+                <Loader2 className={cn('size-3', refreshing && 'animate-spin')} />
+                {refreshing ? 'Working…' : 'Refresh'}
+              </Button>
+            </div>
+
+            {loadError ? (
+              <ErrorNotice
+                className="mt-3"
+                title="Your facts could not be loaded."
+                message={loadError}
+                onRetry={() => void refresh()}
+                busy={refreshing}
+                onDismiss={() => setLoadError(null)}
+              />
+            ) : null}
 
             {loading ? (
               <div className="mt-3 space-y-4 border-t border-border/70 pt-4">
@@ -278,7 +346,15 @@ export function MemoryView({
         </div>
       </div>
 
-      <Dialog open={Boolean(editing)} onOpenChange={(open) => !open && setEditing(null)}>
+      <Dialog
+        open={Boolean(editing)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setEditing(null);
+            setEditError(null);
+          }
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Edit this fact</DialogTitle>
@@ -298,12 +374,22 @@ export function MemoryView({
               <span className="text-[10.5px] tabular-nums text-muted-foreground">{editValue.length}/300</span>
             </div>
           </div>
+          {editError ? (
+            <ErrorNotice
+              title="That change was not saved."
+              message={editError}
+              onRetry={() => void saveEdit()}
+              busy={busy}
+              onDismiss={() => setEditError(null)}
+            />
+          ) : null}
           <DialogFooter>
             <Button variant="ghost" onClick={() => setEditing(null)} disabled={busy}>
               Cancel
             </Button>
-            <Button onClick={saveEdit} disabled={busy || editValue.trim().length < 3}>
-              {busy ? 'Saving…' : 'Save'}
+            <Button onClick={saveEdit} disabled={busy || editValue.trim().length < 3} aria-busy={busy}>
+              {busy ? <Loader2 className="animate-spin" /> : null}
+              {busy ? 'Working…' : 'Save'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -316,6 +402,7 @@ export function MemoryView({
         description={deleting?.content ?? ''}
         confirmLabel="Remove"
         loading={busy}
+        error={deleteError}
         onConfirm={remove}
       />
     </div>

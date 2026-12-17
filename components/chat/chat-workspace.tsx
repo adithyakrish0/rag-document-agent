@@ -10,7 +10,6 @@ import {
   Loader2,
   RefreshCw,
   Volume2,
-  X,
 } from 'lucide-react';
 import Link from 'next/link';
 import * as React from 'react';
@@ -23,6 +22,7 @@ import { PdfViewer } from '@/components/chat/pdf-viewer';
 import { SetupNotice } from '@/components/chat/setup-notice';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
+import { ErrorNotice } from '@/components/ui/error-notice';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -216,6 +216,7 @@ export function ChatWorkspace({
   const [seeding, setSeeding] = React.useState(false);
   const [errorNotice, setErrorNotice] = React.useState<string | null>(null);
   const [lastQuestion, setLastQuestion] = React.useState<string | null>(null);
+  const busyRef = React.useRef(false);
   const bottomRef = React.useRef<HTMLDivElement>(null);
 
   const loadDocuments = React.useCallback(async () => {
@@ -333,9 +334,10 @@ export function ChatWorkspace({
   };
 
   const send = async (text: string): Promise<void> => {
-    if (busy || setupRequired) return;
+    if (busyRef.current || setupRequired) return;
     const question = text.trim();
     if (question.length === 0) return;
+    busyRef.current = true;
 
     const localMessage: StoredMessage = {
       id: `local-${Date.now()}`,
@@ -435,12 +437,14 @@ export function ChatWorkspace({
       setStream(null);
       setErrorNotice(error instanceof Error ? error.message : 'Something went wrong.');
     } finally {
+      busyRef.current = false;
       setBusy(false);
       void loadDocuments();
     }
   };
 
   const startDemo = async (): Promise<void> => {
+    if (seeding) return;
     setSeeding(true);
     try {
       const response = await fetch('/api/demo', { method: 'POST' });
@@ -567,9 +571,9 @@ export function ChatWorkspace({
                     Upload a PDF, or load the three sample scheme documents to try it.
                   </p>
                   <div className="mt-3 flex flex-wrap items-center gap-3">
-                    <Button size="sm" onClick={startDemo} disabled={seeding}>
+                    <Button size="sm" onClick={startDemo} disabled={seeding} aria-busy={seeding}>
                       {seeding ? <Loader2 className="animate-spin" /> : <RefreshCw />}
-                      {seeding ? 'Loading…' : 'Load sample documents'}
+                      {seeding ? 'Working…' : 'Load sample documents'}
                     </Button>
                     <Link
                       href="/documents"
@@ -604,7 +608,7 @@ export function ChatWorkspace({
                           type="button"
                           disabled={setupRequired || busy || autoSeeding}
                           onClick={() => void send(suggestion.question)}
-                          className="group flex w-full items-start gap-4 py-2.5 text-left transition-colors hover:text-primary disabled:cursor-not-allowed disabled:opacity-60"
+                          className="group flex min-h-11 w-full items-start gap-4 py-2.5 text-left transition-colors hover:text-primary active:bg-secondary/50 disabled:cursor-not-allowed disabled:opacity-60"
                         >
                           <span className="text-[15px] leading-6">{suggestion.question}</span>
                           <ArrowUpRight
@@ -670,34 +674,21 @@ export function ChatWorkspace({
       </div>
 
       {errorNotice ? (
-        <div className="mx-auto w-full max-w-[48rem] px-5 sm:px-8">
-          <div className="flex items-start gap-3 border-l-2 border-destructive/70 py-2 pl-3">
-            <div className="min-w-0 flex-1 text-[13px] leading-6">
-              <p className="font-medium">The answer stopped before it finished.</p>
-              <p className="text-muted-foreground">{errorNotice}</p>
-            </div>
-            {lastQuestion ? (
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={busy}
-                onClick={() => {
-                  setErrorNotice(null);
-                  void send(lastQuestion);
-                }}
-              >
-                Try again
-              </Button>
-            ) : null}
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Dismiss"
-              onClick={() => setErrorNotice(null)}
-            >
-              <X className="size-3.5" />
-            </Button>
-          </div>
+        <div className="mx-auto w-full max-w-[48rem] px-5 pb-2 sm:px-8">
+          <ErrorNotice
+            title="The answer stopped before it finished."
+            message={errorNotice}
+            onRetry={
+              lastQuestion
+                ? () => {
+                    setErrorNotice(null);
+                    void send(lastQuestion);
+                  }
+                : undefined
+            }
+            busy={busy}
+            onDismiss={() => setErrorNotice(null)}
+          />
         </div>
       ) : null}
 

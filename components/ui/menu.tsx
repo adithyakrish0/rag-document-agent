@@ -34,7 +34,7 @@ export const DropdownMenuItem = React.forwardRef<
   <DropdownMenuPrimitive.Item
     ref={ref}
     className={cn(
-      'relative flex cursor-pointer select-none items-center gap-2 rounded px-2.5 py-2 text-[13.5px] outline-none transition-colors focus:bg-secondary data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:size-4',
+      'relative flex min-h-11 cursor-pointer select-none items-center gap-2 rounded px-2.5 py-2 text-[13.5px] outline-none transition-colors hover:bg-secondary focus:bg-secondary active:bg-secondary/80 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:size-4',
       destructive && 'text-destructive focus:bg-destructive/10 focus:text-destructive',
       className,
     )}

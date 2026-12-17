@@ -7,7 +7,7 @@ import * as React from 'react';
 import { cn } from '@/lib/utils';
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0',
+  'inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors active:scale-[0.97] active:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 disabled:active:scale-100 [&_svg]:size-4 [&_svg]:shrink-0',
   {
     variants: {
       variant: {
@@ -21,11 +21,12 @@ const buttonVariants = cva(
         link: 'text-primary underline-offset-4 hover:underline',
       },
       size: {
-        default: 'h-9 px-4 py-2',
-        sm: 'h-8 px-3 text-[13px]',
-        lg: 'h-10 px-5 text-[15px]',
-        icon: 'h-9 w-9',
-        'icon-sm': 'h-7 w-7 rounded',
+        // Every size meets the 44px tap target.
+        default: 'h-11 px-4 py-2',
+        sm: 'h-11 px-3 text-[13px]',
+        lg: 'h-11 px-5 text-[15px]',
+        icon: 'h-11 w-11',
+        'icon-sm': 'h-11 w-11 rounded',
       },
     },
     defaultVariants: { variant: 'default', size: 'default' },

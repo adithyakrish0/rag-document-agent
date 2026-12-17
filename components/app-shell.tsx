@@ -1,6 +1,6 @@
 'use client';
 
-import { FileText, Menu, MoreHorizontal, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { FileText, Loader2, Menu, MoreHorizontal, Pencil, Plus, Trash2, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import * as React from 'react';
@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm';
+import { ErrorNotice } from '@/components/ui/error-notice';
 import { Input } from '@/components/ui/input';
 import {
   DropdownMenu,
@@ -45,6 +46,8 @@ export function AppShell({
   const [renaming, setRenaming] = React.useState<Conversation | null>(null);
   const [renameValue, setRenameValue] = React.useState('');
   const [busy, setBusy] = React.useState(false);
+  const [deleteError, setDeleteError] = React.useState<string | null>(null);
+  const [renameError, setRenameError] = React.useState<string | null>(null);
 
   const refresh = React.useCallback(async () => {
     try {
@@ -79,11 +82,12 @@ export function AppShell({
       if (activeId === deleting.id) {
         router.push('/');
       }
+      setDeleteError(null);
+      setDeleting(null);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not delete the conversation.');
+      setDeleteError(error instanceof Error ? error.message : 'Could not delete the conversation.');
     } finally {
       setBusy(false);
-      setDeleting(null);
     }
   };
 
@@ -109,9 +113,12 @@ export function AppShell({
         previous.map((item) => (item.id === data.conversation?.id ? data.conversation : item)),
       );
       toast.success('Renamed');
+      setRenameError(null);
       setRenaming(null);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not rename the conversation.');
+      const message = error instanceof Error ? error.message : 'Could not rename the conversation.';
+      setRenameError(message);
+      toast.error(message);
     } finally {
       setBusy(false);
     }
@@ -152,7 +159,7 @@ export function AppShell({
         <div className="px-3">
           <Link
             href="/"
-            className="flex items-center gap-2 rounded-md border border-input px-2.5 py-1.5 text-[13px] font-medium text-foreground transition-colors hover:border-foreground/30 hover:bg-secondary/50"
+            className="flex min-h-11 items-center gap-2 rounded-md border border-input px-2.5 py-1.5 text-[13px] font-medium text-foreground transition-colors hover:border-foreground/30 hover:bg-secondary/50 active:bg-secondary/70"
           >
             <Plus className="size-3.5 text-primary" />
             New question
@@ -168,7 +175,7 @@ export function AppShell({
                 href={item.href}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'flex items-center gap-2 rounded-md py-1.5 pl-2.5 pr-2 text-[13.5px] transition-colors',
+                  'flex min-h-11 items-center gap-2 rounded-md py-1.5 pl-2.5 pr-2 text-[13.5px] transition-colors active:bg-secondary/80',
                   active
                     ? 'bg-secondary font-medium text-foreground'
                     : 'text-muted-foreground hover:bg-secondary/60 hover:text-foreground',
@@ -201,7 +208,7 @@ export function AppShell({
                 >
                   <Link
                     href={`/?c=${conversation.id}`}
-                    className="min-w-0 flex-1 px-2.5 py-1.5"
+                    className="min-h-11 min-w-0 flex-1 px-2.5 py-1.5"
                     onClick={() => setActiveId(conversation.id)}
                   >
                     <span
@@ -230,6 +237,7 @@ export function AppShell({
                     <DropdownMenuContent align="end">
                       <DropdownMenuItem
                         onClick={() => {
+                          setRenameError(null);
                           setRenaming(conversation);
                           setRenameValue(conversation.title);
                         }}
@@ -250,7 +258,7 @@ export function AppShell({
         <div className="flex items-center gap-2 border-t border-border/70 px-3 py-2">
           <Link
             href="/documents"
-            className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground hover:text-foreground"
+            className="flex min-h-11 min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground hover:text-foreground active:opacity-70"
           >
             <FileText className="size-3 shrink-0" />
             <span className="truncate">Your files, this browser</span>
@@ -276,10 +284,16 @@ export function AppShell({
 
       <ConfirmDialog
         open={Boolean(deleting)}
-        onOpenChange={(open) => !open && setDeleting(null)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDeleting(null);
+            setDeleteError(null);
+          }
+        }}
         title="Delete this conversation?"
         description="Its messages and citations are removed permanently. Uploaded documents are not affected."
         loading={busy}
+        error={deleteError}
         onConfirm={handleDelete}
       />
 
@@ -300,12 +314,29 @@ export function AppShell({
               autoFocus
               maxLength={120}
             />
+            {renameError ? (
+              <ErrorNotice
+                className="mt-3"
+                message={renameError}
+                busy={busy}
+                onRetry={() => void handleRename()}
+              />
+            ) : null}
             <div className="mt-4 flex justify-end gap-2">
-              <Button type="button" variant="ghost" onClick={() => setRenaming(null)}>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  setRenaming(null);
+                  setRenameError(null);
+                }}
+                disabled={busy}
+              >
                 Cancel
               </Button>
-              <Button type="submit" disabled={busy || renameValue.trim().length === 0}>
-                Save
+              <Button type="submit" disabled={busy || renameValue.trim().length === 0} aria-busy={busy}>
+                {busy ? <Loader2 className="animate-spin" /> : null}
+                {busy ? 'Working…' : 'Save'}
               </Button>
             </div>
           </form>

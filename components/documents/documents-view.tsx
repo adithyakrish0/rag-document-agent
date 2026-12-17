@@ -18,6 +18,7 @@ import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm';
+import { ErrorNotice } from '@/components/ui/error-notice';
 import type { DocumentRecord } from '@/lib/types';
 import { cn, formatBytes, formatRelativeTime, pluralize } from '@/lib/utils';
 
@@ -94,20 +95,39 @@ export function DocumentsView({
   const [deleting, setDeleting] = React.useState<DocumentRecord | null>(null);
   const [reindexing, setReindexing] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const [refreshing, setRefreshing] = React.useState(false);
+  const [loadError, setLoadError] = React.useState<string | null>(null);
+  const [actionError, setActionError] = React.useState<{ message: string; document: DocumentRecord } | null>(null);
+  const [deleteError, setDeleteError] = React.useState<string | null>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
 
   const load = React.useCallback(async () => {
     try {
       const response = await fetch('/api/documents', { cache: 'no-store' });
-      if (!response.ok) return;
+      if (!response.ok) {
+        const data = (await response.json().catch(() => ({}))) as { error?: string };
+        throw new Error(data.error ?? `Could not load your documents (${response.status}).`);
+      }
       const data = (await response.json()) as { documents: DocumentRecord[] };
       setDocuments(data.documents);
-    } catch {
-      /* the list stays as-is */
+      setLoadError(null);
+    } catch (error) {
+      // Keep the list as-is and show a persistent error with a retry.
+      setLoadError(error instanceof Error ? error.message : 'Could not load your documents.');
     } finally {
       setLoading(false);
     }
   }, []);
+
+  const refresh = React.useCallback(async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      await load();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [load, refreshing]);
 
   React.useEffect(() => {
     void load();
@@ -155,6 +175,7 @@ export function DocumentsView({
           ),
         );
         if (result.warning) toast.warning(result.warning);
+        else toast.success('Document added', { description: file.name });
       } catch (error) {
         setTasks((previous) =>
           previous.map((task) =>
@@ -190,16 +211,19 @@ export function DocumentsView({
       }
       setDocuments((previous) => previous.filter((document) => document.id !== deleting.id));
       toast.success('Document removed');
+      setDeleteError(null);
+      setDeleting(null);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not delete the document.');
+      setDeleteError(error instanceof Error ? error.message : 'Could not delete the document.');
     } finally {
       setBusy(false);
-      setDeleting(null);
     }
   };
 
   const handleReindex = async (document: DocumentRecord): Promise<void> => {
+    if (reindexing) return;
     setReindexing(document.id);
+    setActionError(null);
     try {
       const response = await fetch(`/api/documents/${document.id}/reindex`, { method: 'POST' });
       const data = (await response.json().catch(() => ({}))) as { error?: string };
@@ -207,7 +231,8 @@ export function DocumentsView({
       toast.success('The document was read again');
       await load();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'The document was not read again.');
+      const message = error instanceof Error ? error.message : 'The document was not read again.';
+      setActionError({ message, document });
     } finally {
       setReindexing(null);
     }
@@ -240,6 +265,26 @@ export function DocumentsView({
                 and apply the migration in Supabase.
               </p>
             </div>
+          ) : null}
+
+          {loadError ? (
+            <ErrorNotice
+              title="Your documents could not be loaded."
+              message={loadError}
+              onRetry={() => void refresh()}
+              busy={refreshing}
+              onDismiss={() => setLoadError(null)}
+            />
+          ) : null}
+
+          {actionError ? (
+            <ErrorNotice
+              title="The document could not be read again."
+              message={actionError.message}
+              onRetry={() => void handleReindex(actionError.document)}
+              busy={reindexing !== null}
+              onDismiss={() => setActionError(null)}
+            />
           ) : null}
 
           <div
@@ -327,8 +372,16 @@ export function DocumentsView({
               <h2 className="text-[10.5px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
                 In this browser
               </h2>
-              <Button variant="ghost" size="sm" onClick={() => void load()} className="gap-1.5 text-[12px]">
-                <RefreshCw className="size-3" /> Refresh
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => void refresh()}
+                disabled={refreshing}
+                aria-busy={refreshing}
+                className="gap-1.5 text-[12px]"
+              >
+                <RefreshCw className={cn('size-3', refreshing && 'animate-spin')} />
+                {refreshing ? 'Working…' : 'Refresh'}
               </Button>
             </div>
 
@@ -388,9 +441,10 @@ export function DocumentsView({
                             <Button
                               variant="ghost"
                               size="icon-sm"
-                              aria-label="Read the document again"
+                              aria-label={reindexing === document.id ? 'Working…' : 'Read the document again'}
+                              aria-busy={reindexing === document.id}
                               onClick={() => void handleReindex(document)}
-                              disabled={reindexing === document.id}
+                              disabled={reindexing !== null}
                             >
                               <RefreshCw
                                 className={cn('size-3.5', reindexing === document.id && 'animate-spin')}
@@ -419,10 +473,16 @@ export function DocumentsView({
 
       <ConfirmDialog
         open={Boolean(deleting)}
-        onOpenChange={(open) => !open && setDeleting(null)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDeleting(null);
+            setDeleteError(null);
+          }
+        }}
         title="Delete this document?"
         description={`“${deleting?.name ?? ''}” and its indexed passages are removed. Old answers keep their text, but the page viewer will not open it again.`}
         loading={busy}
+        error={deleteError}
         onConfirm={handleDelete}
       />
     </div>

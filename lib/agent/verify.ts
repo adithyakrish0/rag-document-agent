@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { env } from '@/lib/env';
 import { generateJson } from '@/lib/gemini';
 import { SYSTEM_PROMPT, buildVerifyPrompt } from '@/lib/agent/prompts';
 import type { SourceChunk } from '@/lib/types';
@@ -18,13 +19,6 @@ const verdictSchema = z.object({
 });
 
 export type ClaimVerdict = { supported: boolean; reason: string };
-
-/**
- * The claim check stays on the answer model on purpose: the free
- * `flash-lite` tier allows only 20 requests per day, so routing verification
- * there would quietly turn it off after 20 questions. One batched call on the
- * main model keeps the guarantee and still finishes in a few seconds.
- */
 
 const responseSchema = {
   type: 'OBJECT',
@@ -45,17 +39,11 @@ const responseSchema = {
   required: ['results'],
 };
 
-/**
- * Second pass: each claim is re-checked against ONLY its cited chunk(s), in a
- * single batched call on the fast model. Returns a verdict for every claim
- * (default: unsupported when missing).
- */
-export async function verifyClaims(input: {
-  claims: Array<{ text: string; sourceIds: string[] }>;
-  sources: SourceChunk[];
-}): Promise<ClaimVerdict[]> {
-  if (input.claims.length === 0) return [];
-
+/** One batched call on the given model. */
+async function checkClaims(
+  model: string,
+  input: { claims: Array<{ text: string; sourceIds: string[] }>; sources: SourceChunk[] },
+): Promise<ClaimVerdict[]> {
   const indexed = new Map<string, SourceChunk>();
   input.sources.forEach((source, index) => indexed.set(`S${index + 1}`, source));
 
@@ -84,6 +72,7 @@ export async function verifyClaims(input: {
     validate: (value) => verdictSchema.parse(value),
     temperature: 0,
     maxOutputTokens: 700,
+    model,
     label: 'verify',
   });
 
@@ -91,7 +80,9 @@ export async function verifyClaims(input: {
   for (const verdict of result.results) {
     byId.set(verdict.claimId, {
       supported: verdict.supported,
-      reason: verdict.reason.trim() || (verdict.supported ? 'Supported by the cited passage.' : 'Not supported by the cited passage.'),
+      reason:
+        verdict.reason.trim() ||
+        (verdict.supported ? 'Supported by the cited passage.' : 'Not supported by the cited passage.'),
     });
   }
 
@@ -102,4 +93,30 @@ export async function verifyClaims(input: {
     }
     return verdict ?? { supported: false, reason: 'Verifier returned no verdict for this claim.' };
   });
+}
+
+/**
+ * Second pass: each claim is re-checked against ONLY its cited chunk(s), in a
+ * single batched call on the fast model. If the fast model is unavailable (its
+ * small daily quota is used up, or it is briefly overloaded), the same check
+ * runs on the main model, so verification is never silently skipped. Returns a
+ * verdict for every claim (default: unsupported when missing).
+ */
+export async function verifyClaims(input: {
+  claims: Array<{ text: string; sourceIds: string[] }>;
+  sources: SourceChunk[];
+}): Promise<ClaimVerdict[]> {
+  if (input.claims.length === 0) return [];
+
+  if (env.fastModel !== env.chatModel) {
+    try {
+      return await checkClaims(env.fastModel, input);
+    } catch (error) {
+      console.warn(
+        `[verify] ${env.fastModel} unavailable, checking on ${env.chatModel}:`,
+        error instanceof Error ? error.message : error,
+      );
+    }
+  }
+  return checkClaims(env.chatModel, input);
 }

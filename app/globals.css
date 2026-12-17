@@ -83,6 +83,37 @@
     outline: 2px solid hsl(var(--ring));
     outline-offset: 2px;
   }
+
+  /* Every control reacts to a press and never waits on double-tap zoom. */
+  a,
+  button,
+  summary,
+  label,
+  select,
+  input,
+  textarea,
+  [role='button'],
+  [role='menuitem'],
+  [role='tab'],
+  [role='option'] {
+    touch-action: manipulation;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    a:active,
+    button:not(:disabled):active,
+    summary:active,
+    [role='button']:not([aria-disabled='true']):active,
+    [role='menuitem']:active,
+    [role='tab']:active {
+      transform: scale(0.97);
+      transition: transform 80ms ease;
+    }
+
+    a:active {
+      opacity: 0.8;
+    }
+  }
 }
 
 @layer utilities {
